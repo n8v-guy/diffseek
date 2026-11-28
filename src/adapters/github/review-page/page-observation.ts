@@ -93,13 +93,16 @@ export function watchObservationRoots(options: {
   if (tree) candidates.push(tree);
   for (const menu of filterMenus(options.root)) candidates.push(menu);
   // Observe a shared region container when possible. Watching every
-  // region individually is only practical on smaller pages.
+  // region's subtree is only practical on smaller pages.
   const regions = diffRegionElements(options.root);
   const sharedParent = sharedRegionParent(regions, options.root);
+  let labelOnlySelector = loadingDiffRegionSelector;
   if (sharedParent) {
     candidates.push(sharedParent);
   } else if (regions.length <= perRegionObserverLimit) {
     candidates.push(...regions);
+  } else {
+    labelOnlySelector = diffRegionSelector;
   }
   for (const candidate of candidates) {
     if (options.observedRoots.has(candidate)) continue;
@@ -117,8 +120,8 @@ export function watchObservationRoots(options: {
     });
     options.observedRoots.add(candidate);
   }
-  // A loading region outside the shared root can become a panel in place.
-  options.root.querySelectorAll(loadingDiffRegionSelector).forEach((region) => {
+  // Watch in-place loading transitions outside the observed subtrees.
+  options.root.querySelectorAll(labelOnlySelector).forEach((region) => {
     if (sharedParent?.contains(region) || options.observedRoots.has(region)) return;
     options.observer.observe(region, { attributeFilter: [ariaLabelAttribute] });
     options.observedRoots.add(region);

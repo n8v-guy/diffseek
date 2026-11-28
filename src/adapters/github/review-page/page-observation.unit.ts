@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { classifyPageMutations, collectReviewNodeIds } from './page-observation';
+import {
+  classifyPageMutations,
+  collectReviewNodeIds,
+  watchObservationRoots,
+} from './page-observation';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -41,6 +45,22 @@ describe('GitHub page mutations', () => {
       placeholder.setAttribute('aria-label', 'Loading src/new.ts'),
     );
     expect(classifyPageMutations(label)).toBeNull();
+  });
+
+  it('observes loading transitions when many panels have no shared container', () => {
+    document.body.innerHTML = Array.from(
+      { length: 41 },
+      (_, index) => `<div id="diff-${index}" role="region"></div>`,
+    ).join('');
+    const panel = document.getElementById('diff-0');
+    if (!panel) throw new Error('Missing fixture panel');
+    const observer = new MutationObserver(() => {});
+    watchObservationRoots({ root: document, observer, observedRoots: new Set() });
+
+    panel.setAttribute('aria-label', 'Loading src/app.ts');
+    const records = observer.takeRecords();
+    observer.disconnect();
+    expect(classifyPageMutations(records, [panel])).toEqual({ coalesce: true });
   });
 
   it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", async () => {
