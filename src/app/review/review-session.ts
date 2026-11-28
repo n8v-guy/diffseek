@@ -31,6 +31,7 @@ import {
   treeStructureKey,
   watchObservationRoots,
   type markViewed,
+  type PageMutation,
   type PageSnapshot,
   type ReviewRef,
   type ViewedTarget,
@@ -357,9 +358,9 @@ export class ReviewSession {
   }
 
   /** Page noise during an auto-view batch is ignored; the batch ends with a pass. */
-  private onPageMutation(options: PanelScheduleOptions): void {
+  private onPageMutation(options: PageMutation): void {
     this.quiet.activity();
-    if (this.defaultViewedInFlight === 0) this.schedule(options);
+    if (!('quietOnly' in options) && this.defaultViewedInFlight === 0) this.schedule(options);
   }
 
   /**

@@ -25,7 +25,7 @@ describe('GitHub page mutations', () => {
     expect(classifyPageMutations(noise)).toBeNull();
   });
 
-  it('keeps loading regions in the redraw ledger without scheduling a pass', async () => {
+  it('counts loading regions in the redraw ledger and quiet window without reconciling', async () => {
     const placeholder = document.createElement('div');
     placeholder.id = 'diff-app';
     placeholder.setAttribute('role', 'region');
@@ -34,7 +34,7 @@ describe('GitHub page mutations', () => {
     const ids = new Set<string>();
     collectReviewNodeIds(placeholder, 'panel', ids);
 
-    expect(classifyPageMutations(records)).toBeNull();
+    expect(classifyPageMutations(records)).toEqual({ quietOnly: true });
     expect(ids).toEqual(new Set([placeholder.id]));
   });
 

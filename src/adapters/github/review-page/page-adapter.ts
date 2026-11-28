@@ -4,7 +4,9 @@ import { extensionOf } from '@diffseek/review';
 export const diffHeaderSelector = '[data-diff-header-wrapper="true"]';
 export const diffRegionSelector = '[role="region"][id^="diff-"]';
 // GitHub's "Loading <path>" region can share an id with the real panel.
-export const loadedDiffRegionSelector = `${diffRegionSelector}:not([aria-label^="Loading "])`;
+const loadingLabelSelector = '[aria-label^="Loading "]';
+export const loadedDiffRegionSelector = `${diffRegionSelector}:not(${loadingLabelSelector})`;
+export const loadingDiffRegionSelector = `${diffRegionSelector}${loadingLabelSelector}`;
 export const fileTreeSelector = '[role="tree"][aria-label="File Tree"]';
 export const fileTreeItemSelector = '[role="treeitem"]';
 const headerButtonSelector = `${diffHeaderSelector} button`;
