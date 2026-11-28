@@ -1,3 +1,5 @@
+import { syncAttribute } from '../sync-attribute';
+
 import { applyCheckedState } from './filter-default-state';
 import {
   type FilterMenuOptions,
@@ -5,7 +7,7 @@ import {
   menuRowModels,
 } from './filter-menu-model';
 import { hasTransientExclusions } from './filter-reset';
-import { onlyFocusApplied } from './filter-shortcuts';
+import { onlyFocusApplied, syncAlwaysRead } from './filter-shortcuts';
 import { configureViewedAction, menuCountText, syncCountText } from './menu-viewed-action';
 
 export const filtersRootSelector = '[data-diffseek="filters"]';
@@ -14,24 +16,17 @@ export function syncMenuItemDisabled(
   button: HTMLButtonElement,
   disabled: boolean,
 ): void {
-  button.disabled = disabled;
-  if (disabled) {
-    button.setAttribute('aria-disabled', 'true');
-    button.setAttribute('aria-busy', 'true');
-    return;
-  }
-  button.removeAttribute('aria-disabled');
-  button.removeAttribute('aria-busy');
+  button.toggleAttribute('disabled', disabled);
+  syncAttribute(button, 'aria-disabled', disabled ? 'true' : null);
+  syncAttribute(button, 'aria-busy', disabled ? 'true' : null);
 }
 
 export function syncResetFilters(
   reset: HTMLButtonElement,
   options: Pick<FilterMenuOptions, 'filters' | 'filterDefaults'>,
 ): void {
-  reset.disabled = !hasTransientExclusions(
-    options.filters,
-    options.filterDefaults,
-  );
+  const disabled = !hasTransientExclusions(options.filters, options.filterDefaults);
+  reset.toggleAttribute('disabled', disabled);
 }
 
 export function patchFilterMenu(
@@ -85,16 +80,8 @@ function patchAlwaysRead(
   const defaults = row.filterDefaults;
   if (row.facet !== 'generated' || !defaults) return alwaysRead == null;
   if (!alwaysRead) return false;
-  const enabled = defaults.viewed.has('generated');
-  alwaysRead.disabled = row.disabled === true;
-  alwaysRead.title = 'Always mark generated files viewed';
-  alwaysRead.setAttribute('aria-pressed', String(enabled));
-  alwaysRead.setAttribute(
-    'aria-label',
-    enabled
-      ? 'Stop marking generated files viewed'
-      : 'Always mark generated files viewed',
-  );
+  alwaysRead.toggleAttribute('disabled', row.disabled === true);
+  syncAlwaysRead(alwaysRead, defaults.viewed.has('generated'));
   return true;
 }
 
@@ -106,7 +93,8 @@ function patchOnly(
   const values = row.onlyValues;
   if (!values) return only == null;
   if (!only) return false;
-  only.setAttribute(
+  syncAttribute(
+    only,
     'aria-pressed',
     String(onlyFocusApplied(row.value, values, row.excluded)),
   );

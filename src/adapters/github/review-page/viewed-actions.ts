@@ -11,6 +11,8 @@ import {
   ReviewIndex,
 } from '@diffseek/review';
 
+import { syncAttribute } from '../sync-attribute';
+
 import {
   type PageSnapshot,
   viewedControlState,
@@ -166,16 +168,16 @@ function bindViewedAnchor(
   if (!anchor.classList.contains(viewedActionClass)) {
     anchor.classList.add(viewedActionClass);
   }
-  setAttribute(anchor, 'data-diffseek-viewed-action', 'true');
+  syncAttribute(anchor, 'data-diffseek-viewed-action', 'true');
   const label = file
     ? fileViewedLabel(bucket.viewed === bucket.counted)
     : scopeViewedLabel(bucket.viewed, bucket.counted);
   const pressed = file
     ? pressedState(bucket.viewed === bucket.counted)
     : scopeAriaPressed(bucket.viewed, bucket.counted);
-  setAttribute(anchor, ariaLabelAttribute, label);
-  setAttribute(anchor, ariaPressedAttribute, pressed);
-  setAttribute(anchor, 'title', label);
+  syncAttribute(anchor, ariaLabelAttribute, label);
+  syncAttribute(anchor, ariaPressedAttribute, pressed);
+  syncAttribute(anchor, 'title', label);
   anchor.classList.toggle(viewedPartialClass, pressed === 'mixed');
   const paths = bucketActionPaths(bucket);
   const nextViewed = pressed !== 'true';
@@ -205,10 +207,6 @@ export function clearViewedAction(anchor: Element): void {
 
 function pressedState(viewed: boolean): 'true' | 'false' {
   return viewed ? 'true' : 'false';
-}
-
-function setAttribute(element: Element, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
 function listenForViewedActions(document: Document): void {
