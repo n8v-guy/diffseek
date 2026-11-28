@@ -756,6 +756,7 @@ describe('metadata refresh', () => {
   it('rereads a due cache once after the page is quiet, then only after another change', async () => {
     openMenu();
     const clock = manualClock();
+    const arm = vi.fn(clock.clock.arm.bind(clock.clock));
     let reads = 0;
     const refreshDefault = vi.fn<
       (
@@ -768,7 +769,7 @@ describe('metadata refresh', () => {
       return { ...loadedDefault({ codeowners: '', attributes }), due: true };
     });
     const app = await reviewApp({
-      quietClock: clock.clock,
+      quietClock: { ...clock.clock, arm: signalled(arm) },
       refreshDefault: signalled(refreshDefault),
       readFilterDefaults: async () => ({ hidden: new Set(), viewed: new Set() }),
     });
@@ -777,6 +778,21 @@ describe('metadata refresh', () => {
     );
     expect(refreshDefault.mock.calls[0]?.[1]).toEqual({ revalidate: false });
     expect(clock.armed()).toBe(true);
+
+    const entries = reconcileEntries();
+    const armed = arm.mock.calls.length;
+    const loading = document.createElement('div');
+    loading.id = 'diff-loading';
+    loading.setAttribute('role', 'region');
+    loading.setAttribute('aria-label', 'Loading src/quiet.ts');
+    using requestFrame = vi.spyOn(window, 'requestAnimationFrame');
+    document.body.append(loading);
+    await until(() => expect(arm).toHaveBeenCalledTimes(armed + 1));
+    loading.remove();
+    await until(() => expect(arm).toHaveBeenCalledTimes(armed + 2));
+    expect(requestFrame).not.toHaveBeenCalled();
+    expect(reconcileEntries()).toBe(entries);
+    expect(refreshDefault).toHaveBeenCalledOnce();
 
     const own = document.createElement('div');
     own.dataset.diffseek = 'snackbar';
@@ -1644,6 +1660,58 @@ describe('review app interactions', () => {
     });
 
     expect(filteredOut('src/generated.ts')).toBe(true);
+    app.stop();
+  });
+
+  it('filters and auto-views a panel when GitHub clears its loading label in place', async () => {
+    const path = 'src/generated.ts';
+    const panel = document.getElementById('diff-generated');
+    if (!panel) throw new Error('Missing generated fixture panel');
+    const content = [...panel.childNodes];
+    panel.remove();
+    panel.replaceChildren();
+    panel.setAttribute('aria-label', `Loading ${path}`);
+    const markFiles = marked([path]);
+    const app = await reviewApp({
+      ...metadataSource(`${path} linguist-generated=true`),
+      readFilterDefaults: async () => ({
+        hidden: new Set(['generated']),
+        viewed: new Set(['generated']),
+      }),
+      markFiles,
+    });
+
+    const entries = reconcileEntries();
+    document.body.append(panel);
+    panel.append(...content);
+    await until(() => expect(reconcileEntries()).toBeGreaterThan(entries));
+    expect(filteredOut(panel.id)).toBe(false);
+    expect(markFiles).not.toHaveBeenCalled();
+
+    await nextReconcile(() => panel.removeAttribute('aria-label'));
+    expect(filteredOut(panel.id)).toBe(true);
+    await until(() => expect(markFiles).toHaveBeenCalledOnce());
+    expect(markFiles).toHaveBeenCalledWith(expect.anything(), [path], true, expect.anything());
+    app.stop();
+  });
+
+  it('restores visibility and drops viewed actions when a filtered panel starts loading in place', async () => {
+    const path = 'docs/readme.md';
+    const panel = document.getElementById('diff-viewed');
+    if (!panel) throw new Error('Missing viewed fixture panel');
+    const viewedAction = () => document.getElementById(path)
+      ?.querySelector('[data-diffseek-viewed-action]');
+    const app = await reviewApp({
+      readFilterDefaults: async () => ({ hidden: new Set(['viewed']), viewed: new Set() }),
+    });
+    expect(filteredOut(path)).toBe(true);
+    expect(filteredOut(panel.id)).toBe(true);
+    expect(viewedAction()).not.toBeNull();
+
+    panel.setAttribute('aria-label', `Loading ${path}`);
+    await until(() => expect(viewedAction()).toBeNull());
+    expect(filteredOut(path)).toBe(false);
+    expect(filteredOut(panel.id)).toBe(false);
     app.stop();
   });
 

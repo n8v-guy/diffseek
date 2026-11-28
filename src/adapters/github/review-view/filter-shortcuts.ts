@@ -1,5 +1,8 @@
+import { syncAttribute } from '../sync-attribute';
+
 const ariaLabelAttribute = 'aria-label';
 const ariaPressedAttribute = 'aria-pressed';
+const alwaysReadLabel = 'Always mark generated files viewed';
 
 export type FilterShortcutOptions = {
   excluded: Set<string>;
@@ -56,25 +59,26 @@ export function alwaysReadAction(options: {
   action.className = 'diffseek-menu-always-read';
   action.dataset.diffseekAlwaysRead = 'true';
   action.textContent = 'auto-view';
-  action.title = 'Always mark generated files viewed';
-  setAlwaysRead(action, options.enabled);
+  syncAlwaysRead(action, options.enabled);
   if (options.disabled) action.disabled = true;
   action.addEventListener('click', () => {
     if (action.disabled) return;
     const enabled = action.getAttribute(ariaPressedAttribute) !== 'true';
-    setAlwaysRead(action, enabled);
+    syncAlwaysRead(action, enabled);
     options.onToggle(enabled);
   });
   return action;
 }
 
-function setAlwaysRead(action: HTMLButtonElement, enabled: boolean): void {
-  action.setAttribute(ariaPressedAttribute, String(enabled));
-  action.setAttribute(
+export function syncAlwaysRead(action: HTMLButtonElement, enabled: boolean): void {
+  syncAttribute(action, 'title', alwaysReadLabel);
+  syncAttribute(action, ariaPressedAttribute, String(enabled));
+  syncAttribute(
+    action,
     ariaLabelAttribute,
     enabled
       ? 'Stop marking generated files viewed'
-      : 'Always mark generated files viewed',
+      : alwaysReadLabel,
   );
 }
 

@@ -5,6 +5,8 @@ import type {
 } from '@diffseek/browser';
 import type { LabelFacet } from '@diffseek/review';
 
+import { syncAttribute } from '../sync-attribute';
+
 export type FilterDefaultOptions = {
   facet: LabelFacet;
   value: string;
@@ -26,10 +28,10 @@ export function applyCheckedState(
   const checked = remembered
     ? 'mixed'
     : String(!options.excluded.has(options.value));
-  setChanged(item, 'aria-checked', checked);
+  syncAttribute(item, 'aria-checked', checked);
   if (!isRememberedFilterFacet(options.facet)) return;
   const current = cycleIndex(checked);
-  setChanged(
+  syncAttribute(
     item,
     'title',
     cycleSteps
@@ -40,7 +42,7 @@ export function applyCheckedState(
   const currentStep = cycleSteps.at(current) ?? cycleSteps[0];
   const nextStep =
     cycleSteps.at((current + 1) % cycleSteps.length) ?? cycleSteps[0];
-  setChanged(
+  syncAttribute(
     item,
     'aria-label',
     `${name}: ${currentStep}, click for ${nextStep}`,
@@ -77,8 +79,4 @@ function isRememberedFilterFacet(
   facet: LabelFacet,
 ): facet is RememberedFilterFacet {
   return facet === 'viewed' || facet === 'generated';
-}
-
-function setChanged(element: Element, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }

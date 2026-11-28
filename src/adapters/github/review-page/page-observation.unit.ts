@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { classifyPageMutations } from './page-observation';
+import {
+  classifyPageMutations,
+  collectReviewNodeIds,
+  watchObservationRoots,
+} from './page-observation';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -23,6 +27,40 @@ describe('GitHub page mutations', () => {
       line.classList.add('highlighted');
     });
     expect(classifyPageMutations(noise)).toBeNull();
+  });
+
+  it('counts loading regions in the redraw ledger and quiet window without reconciling', async () => {
+    const placeholder = document.createElement('div');
+    placeholder.id = 'diff-app';
+    placeholder.setAttribute('role', 'region');
+    placeholder.setAttribute('aria-label', 'Loading src/app.ts');
+    const records = await captureMutations(() => document.body.append(placeholder));
+    const ids = new Set<string>();
+    collectReviewNodeIds(placeholder, 'panel', ids);
+
+    expect(classifyPageMutations(records)).toEqual({ quietOnly: true });
+    expect(ids).toEqual(new Set([placeholder.id]));
+
+    const label = await captureMutations(() =>
+      placeholder.setAttribute('aria-label', 'Loading src/new.ts'),
+    );
+    expect(classifyPageMutations(label)).toBeNull();
+  });
+
+  it('observes loading transitions when many panels have no shared container', () => {
+    document.body.innerHTML = Array.from(
+      { length: 41 },
+      (_, index) => `<div id="diff-${index}" role="region"></div>`,
+    ).join('');
+    const panel = document.getElementById('diff-0');
+    if (!panel) throw new Error('Missing fixture panel');
+    const observer = new MutationObserver(() => {});
+    watchObservationRoots({ root: document, observer, observedRoots: new Set() });
+
+    panel.setAttribute('aria-label', 'Loading src/app.ts');
+    const records = observer.takeRecords();
+    observer.disconnect();
+    expect(classifyPageMutations(records, [panel])).toEqual({ coalesce: true });
   });
 
   it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", async () => {

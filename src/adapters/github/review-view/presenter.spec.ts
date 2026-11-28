@@ -117,6 +117,50 @@ describe('ReviewPresenter', () => {
     ).toBe('true');
   });
 
+  it('shows a filtered file and its folder while GitHub replaces the panel', () => {
+    document.querySelector('[role="tree"]')?.insertAdjacentHTML(
+      'afterbegin',
+      '<li id="config" role="treeitem" aria-label="config"></li>',
+    );
+    const panel = document.getElementById('diff-config');
+    if (!panel) throw new Error('Missing fixture panel');
+    const { snapshot, state, presenter } = excludingConfig();
+    presenter.apply(snapshot, state);
+    expect(filteredOut('config/app.json')).toBe(true);
+    expect(filteredOut('config')).toBe(true);
+
+    const loading = document.createElement('div');
+    loading.id = panel.id;
+    loading.setAttribute('role', 'region');
+    loading.setAttribute('aria-label', 'Loading config/app.json');
+    panel.replaceWith(loading);
+
+    presenter.apply(excludingConfig().snapshot, state);
+    expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(filteredOut('config/app.json')).toBe(false);
+    expect(filteredOut('config')).toBe(false);
+
+    loading.after(panel);
+    presenter.apply(excludingConfig().snapshot, state);
+    expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(panel.dataset.diffseekFilteredOut).toBe('true');
+    expect(filteredOut('config/app.json')).toBe(true);
+    expect(filteredOut('config')).toBe(true);
+  });
+
+  it('does not rewrite visibility on unchanged panels or tree rows', () => {
+    const { snapshot, state, presenter } = excludingConfig();
+    presenter.apply(snapshot, state);
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.body, { attributes: true, subtree: true });
+
+    presenter.apply(snapshot, state);
+    const mutations = observer.takeRecords();
+    observer.disconnect();
+
+    expect(mutations).toEqual([]);
+  });
+
   it('keeps a folder visible when it contains an unavailable descendant', () => {
     document
       .getElementById('docs/readme.md')

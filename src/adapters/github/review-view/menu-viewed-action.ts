@@ -5,6 +5,8 @@ import {
   type LabelFacet,
 } from '@diffseek/review';
 
+import { syncAttribute } from '../sync-attribute';
+
 export type MenuViewedActionOptions = {
   facet: LabelFacet;
   onViewed: (viewed: boolean, paths: string[]) => void;
@@ -57,24 +59,19 @@ export function configureViewedAction(
   action: HTMLButtonElement,
   options: MenuViewedActionOptions,
 ): void {
-  // Write only what changed: menus are refreshed on every reconcile pass.
-  setChanged(action, 'data-viewed-facet', options.facet);
-  setChanged(action, 'data-viewed-value', options.value);
+  syncAttribute(action, 'data-viewed-facet', options.facet);
+  syncAttribute(action, 'data-viewed-value', options.value);
   const label = scopeViewedLabel(options.viewedCount, options.counted);
-  setChanged(action, 'aria-label', label);
+  syncAttribute(action, 'aria-label', label);
   const pressed = scopeAriaPressed(options.viewedCount, options.counted);
-  setChanged(action, 'aria-pressed', pressed);
-  setChanged(action, 'title', label);
+  syncAttribute(action, 'aria-pressed', pressed);
+  syncAttribute(action, 'title', label);
   action.classList.toggle(
     'diffseek-viewed-partial',
     pressed === 'mixed' && action.classList.contains('diffseek-menu-viewed-action'),
   );
-  action.disabled = options.disabled === true;
-  if (options.disabled) {
-    action.setAttribute('aria-disabled', 'true');
-  } else {
-    action.removeAttribute('aria-disabled');
-  }
+  action.toggleAttribute('disabled', options.disabled === true);
+  syncAttribute(action, 'aria-disabled', options.disabled ? 'true' : null);
   const markViewed = viewedMark(options.viewedCount, options.counted) !== 'filled';
   action.onclick = (event) => {
     event.preventDefault();
@@ -82,8 +79,4 @@ export function configureViewedAction(
     if (options.disabled) return;
     options.onViewed(markViewed, options.paths);
   };
-}
-
-function setChanged(element: Element, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }

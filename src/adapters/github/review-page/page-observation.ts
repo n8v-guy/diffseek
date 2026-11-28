@@ -19,6 +19,8 @@ import {
   fileTreeItemSelector,
   fileTreeSelector,
   generatedNoticeLinkSelector,
+  loadedDiffRegionSelector,
+  loadingDiffRegionSelector,
 } from './page-adapter';
 
 const ariaLabelAttribute = 'aria-label';
@@ -38,7 +40,7 @@ const controlLabels = new Set([
 const structuralSelector = [
   fileTreeSelector,
   fileTreeItemSelector,
-  diffRegionSelector,
+  loadedDiffRegionSelector,
   diffHeaderSelector,
   'button[aria-label="Viewed"]',
   'button[aria-label="Not Viewed"]',
@@ -47,13 +49,19 @@ const structuralSelector = [
   generatedNoticeLinkSelector,
 ].join(',');
 
+export type PageMutation =
+  | { immediate: true }
+  | { coalesce: true }
+  | { quietOnly: true };
+
 /**
  * Ignore diff-body churn (line nodes, highlight classes). Coalesce tree and
  * panel structure. Flush viewed/collapse aria and the filter menu immediately.
  */
 export function classifyPageMutations(
   records: MutationRecord[],
-): { immediate: true } | { coalesce: true } | null {
+  loadedRegions: readonly Element[] = [],
+): PageMutation | null {
   if (records.some(filterResetNeedsRepair) || records.some(isWatchedLabelRecord)) {
     return { immediate: true };
   }
@@ -62,8 +70,11 @@ export function classifyPageMutations(
   if (native.some((record) => isImmediateRecord(record))) {
     return { immediate: true };
   }
-  if (native.some((record) => isCoalescedRecord(record))) {
+  if (native.some((record) => isCoalescedRecord(record, loadedRegions))) {
     return { coalesce: true };
+  }
+  if (native.some((record) => changedElementsMatch(record, loadingDiffRegionSelector))) {
+    return { quietOnly: true };
   }
   return null;
 }
@@ -82,13 +93,16 @@ export function watchObservationRoots(options: {
   if (tree) candidates.push(tree);
   for (const menu of filterMenus(options.root)) candidates.push(menu);
   // Observe a shared region container when possible. Watching every
-  // region individually is only practical on smaller pages.
+  // region's subtree is only practical on smaller pages.
   const regions = diffRegionElements(options.root);
   const sharedParent = sharedRegionParent(regions, options.root);
+  let labelOnlySelector = loadingDiffRegionSelector;
   if (sharedParent) {
     candidates.push(sharedParent);
   } else if (regions.length <= perRegionObserverLimit) {
     candidates.push(...regions);
+  } else {
+    labelOnlySelector = diffRegionSelector;
   }
   for (const candidate of candidates) {
     if (options.observedRoots.has(candidate)) continue;
@@ -106,6 +120,12 @@ export function watchObservationRoots(options: {
     });
     options.observedRoots.add(candidate);
   }
+  // Watch in-place loading transitions outside the observed subtrees.
+  options.root.querySelectorAll(labelOnlySelector).forEach((region) => {
+    if (sharedParent?.contains(region) || options.observedRoots.has(region)) return;
+    options.observer.observe(region, { attributeFilter: [ariaLabelAttribute] });
+    options.observedRoots.add(region);
+  });
   // Primer writes anchor-name on the live trigger after the static copy is
   // already in the page. Watch every candidate so that late style is seen.
   const watched = watchedFilterTrigger(options.root);
@@ -212,17 +232,20 @@ function isImmediateRecord(record: MutationRecord): boolean {
   );
 }
 
-function isCoalescedRecord(record: MutationRecord): boolean {
+function isCoalescedRecord(
+  record: MutationRecord,
+  loadedRegions: readonly Element[],
+): boolean {
   if (record.type === 'childList') {
-    return [...record.addedNodes, ...record.removedNodes].some((node) =>
-      matchesStructural(node),
-    );
-  }
-  if (record.type !== 'attributes' || record.attributeName !== 'class') {
-    return false;
+    return changedElementsMatch(record, structuralSelector);
   }
   const target = record.target;
-  if (!(target instanceof Element)) return false;
+  if (record.type !== 'attributes' || !(target instanceof Element)) return false;
+  if (record.attributeName === ariaLabelAttribute) {
+    return target.matches(loadedDiffRegionSelector) ||
+      (target.matches(loadingDiffRegionSelector) && loadedRegions.includes(target));
+  }
+  if (record.attributeName !== 'class') return false;
   if (
     target.closest('[role="tree"]') &&
     (target.matches('svg') || target.closest('svg') != null)
@@ -291,10 +314,10 @@ function isFilterMenuElement(node: Node): boolean {
   );
 }
 
-function matchesStructural(node: Node): boolean {
-  return (
-    node instanceof Element &&
-    (node.matches(structuralSelector) ||
-      node.querySelector(structuralSelector) != null)
+function changedElementsMatch(record: MutationRecord, selector: string): boolean {
+  if (record.type !== 'childList') return false;
+  return [...record.addedNodes, ...record.removedNodes].some(
+    (node) => node instanceof Element &&
+      (node.matches(selector) || node.querySelector(selector) != null),
   );
 }

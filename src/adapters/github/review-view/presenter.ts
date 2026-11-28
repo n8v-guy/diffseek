@@ -4,7 +4,7 @@ import {
   ReviewIndex,
 } from '@diffseek/review';
 
-import type { PageSnapshot } from '../review-page/page-adapter';
+import { loadingDiffRegionSelector, type PageSnapshot } from '../review-page/page-adapter';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
 
@@ -17,27 +17,25 @@ export class ReviewPresenter {
     filters: FilterState,
     index = new ReviewIndex(snapshot.files),
   ): void {
-    const matching = new Set(
-      snapshot.files
-        .filter((file) => matchesFacets(file.labels, filters))
-        .map((file) => file.path),
-    );
+    const visiblePaths = new Set<string>();
 
     for (const file of snapshot.files) {
-      const hide = !matching.has(file.path);
       const treeItem = snapshot.treeItem(file.path);
       const region = snapshot.region(file.path);
-      if (!hide) {
-        if (treeItem) this.setFilteredOut(treeItem, false);
-        if (region) this.setFilteredOut(region, false);
-        continue;
-      }
-      if (!treeItem || !region) continue;
-      this.setFilteredOut(treeItem, true);
-      this.setFilteredOut(region, true);
+      const hide = region != null && !matchesFacets(file.labels, filters);
+      if (!hide) visiblePaths.add(file.path);
+      if (treeItem) this.setFilteredOut(treeItem, hide);
+      if (region && (treeItem || !hide)) this.setFilteredOut(region, hide);
     }
 
-    this.updateFolders(snapshot, matching, index);
+    // A panel that starts loading in place is no longer in the snapshot.
+    for (const element of this.marked) {
+      if (element.isConnected && element.matches(loadingDiffRegionSelector)) {
+        this.setFilteredOut(element, false);
+      }
+    }
+
+    this.updateFolders(snapshot, visiblePaths, index);
   }
 
   reset(root?: ParentNode | null): void {
@@ -54,11 +52,11 @@ export class ReviewPresenter {
 
   private updateFolders(
     snapshot: SupportedSnapshot,
-    matching: Set<string>,
+    visiblePaths: Set<string>,
     index: ReviewIndex,
   ): void {
     const visible = index.visibleItems([
-      ...matching,
+      ...visiblePaths,
       ...snapshot.unavailable.keys(),
     ]);
     const tree = snapshot.tree();

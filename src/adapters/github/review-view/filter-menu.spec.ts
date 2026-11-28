@@ -638,6 +638,30 @@ describe('mountFilterMenu page focus', () => {
 });
 
 describe('filter menu in-place patch', () => {
+  it('does not rewrite unchanged attributes while auto-view is busy', () => {
+    const element = menu();
+    const options = {
+      files,
+      filters: filters(),
+      filterDefaults: {
+        hidden: new Set<'viewed' | 'generated'>(),
+        viewed: new Set<'generated'>(['generated']),
+      },
+      generatedDefaultBusy: true,
+      onChange: vi.fn(),
+      onViewed: vi.fn(),
+    };
+    mountFilterMenu(element, options);
+    const observer = new MutationObserver(() => {});
+    observer.observe(element, { attributes: true, childList: true, subtree: true });
+
+    mountFilterMenu(element, options);
+    const mutations = observer.takeRecords();
+    observer.disconnect();
+
+    expect(mutations).toEqual([]);
+  });
+
   it('updates counts and viewed actions without replacing the menu root', () => {
     const element = menu();
     const state = filters();
