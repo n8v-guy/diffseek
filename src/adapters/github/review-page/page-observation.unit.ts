@@ -36,6 +36,11 @@ describe('GitHub page mutations', () => {
 
     expect(classifyPageMutations(records)).toEqual({ quietOnly: true });
     expect(ids).toEqual(new Set([placeholder.id]));
+
+    const label = await captureMutations(() =>
+      placeholder.setAttribute('aria-label', 'Loading src/new.ts'),
+    );
+    expect(classifyPageMutations(label)).toBeNull();
   });
 
   it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", async () => {

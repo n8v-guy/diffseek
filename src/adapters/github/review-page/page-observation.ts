@@ -60,6 +60,7 @@ export type PageMutation =
  */
 export function classifyPageMutations(
   records: MutationRecord[],
+  loadedRegions: readonly Element[] = [],
 ): PageMutation | null {
   if (records.some(filterResetNeedsRepair) || records.some(isWatchedLabelRecord)) {
     return { immediate: true };
@@ -69,7 +70,7 @@ export function classifyPageMutations(
   if (native.some((record) => isImmediateRecord(record))) {
     return { immediate: true };
   }
-  if (native.some((record) => isCoalescedRecord(record))) {
+  if (native.some((record) => isCoalescedRecord(record, loadedRegions))) {
     return { coalesce: true };
   }
   if (native.some((record) => changedElementsMatch(record, loadingDiffRegionSelector))) {
@@ -228,14 +229,18 @@ function isImmediateRecord(record: MutationRecord): boolean {
   );
 }
 
-function isCoalescedRecord(record: MutationRecord): boolean {
+function isCoalescedRecord(
+  record: MutationRecord,
+  loadedRegions: readonly Element[],
+): boolean {
   if (record.type === 'childList') {
     return changedElementsMatch(record, structuralSelector);
   }
   const target = record.target;
   if (record.type !== 'attributes' || !(target instanceof Element)) return false;
   if (record.attributeName === ariaLabelAttribute) {
-    return target.matches(loadedDiffRegionSelector);
+    return target.matches(loadedDiffRegionSelector) ||
+      (target.matches(loadingDiffRegionSelector) && loadedRegions.includes(target));
   }
   if (record.attributeName !== 'class') return false;
   if (

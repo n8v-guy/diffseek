@@ -188,7 +188,7 @@ export class ReviewSession {
     installRedrawTrace(options.root);
     delete options.root.documentElement.dataset.diffseekFirstRenderEpoch;
     this.observer = new MutationObserver((records) => {
-      const mode = classifyPageMutations(records);
+      const mode = classifyPageMutations(records, this.regionNodes);
       if (mode) this.onPageMutation(mode);
       else if (this.badgeDue && records.some((record) => record.attributeName === 'style')) this.schedule();
     });

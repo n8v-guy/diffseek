@@ -785,10 +785,12 @@ describe('metadata refresh', () => {
     loading.id = 'diff-loading';
     loading.setAttribute('role', 'region');
     loading.setAttribute('aria-label', 'Loading src/quiet.ts');
+    using requestFrame = vi.spyOn(window, 'requestAnimationFrame');
     document.body.append(loading);
     await until(() => expect(arm).toHaveBeenCalledTimes(armed + 1));
     loading.remove();
     await until(() => expect(arm).toHaveBeenCalledTimes(armed + 2));
+    expect(requestFrame).not.toHaveBeenCalled();
     expect(reconcileEntries()).toBe(entries);
     expect(refreshDefault).toHaveBeenCalledOnce();
 
@@ -1690,6 +1692,26 @@ describe('review app interactions', () => {
     expect(filteredOut(panel.id)).toBe(true);
     await until(() => expect(markFiles).toHaveBeenCalledOnce());
     expect(markFiles).toHaveBeenCalledWith(expect.anything(), [path], true, expect.anything());
+    app.stop();
+  });
+
+  it('restores visibility and drops viewed actions when a filtered panel starts loading in place', async () => {
+    const path = 'docs/readme.md';
+    const panel = document.getElementById('diff-viewed');
+    if (!panel) throw new Error('Missing viewed fixture panel');
+    const viewedAction = () => document.getElementById(path)
+      ?.querySelector('[data-diffseek-viewed-action]');
+    const app = await reviewApp({
+      readFilterDefaults: async () => ({ hidden: new Set(['viewed']), viewed: new Set() }),
+    });
+    expect(filteredOut(path)).toBe(true);
+    expect(filteredOut(panel.id)).toBe(true);
+    expect(viewedAction()).not.toBeNull();
+
+    panel.setAttribute('aria-label', `Loading ${path}`);
+    await until(() => expect(viewedAction()).toBeNull());
+    expect(filteredOut(path)).toBe(false);
+    expect(filteredOut(panel.id)).toBe(false);
     app.stop();
   });
 
