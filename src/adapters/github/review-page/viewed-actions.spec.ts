@@ -321,20 +321,18 @@ describe('viewed actions', () => {
     expect(document.querySelector('[role="tree"] [aria-pressed]')).toBeNull();
   });
 
-  it('does not mutate retained overlay state when it is unchanged', async () => {
+  it('does not mutate retained overlay state when it is unchanged', () => {
     const snapshot = scanPage(document);
     if (!snapshot.supported) throw new Error(snapshot.reason);
     mountViewedActions(snapshot, vi.fn());
-    const mutations: MutationRecord[] = [];
-    const observer = new MutationObserver((records) => mutations.push(...records));
+    const observer = new MutationObserver(() => {});
     observer.observe(document.body, {
       attributes: true,
       subtree: true,
-      attributeFilter: ['aria-label', 'aria-pressed'],
     });
 
     mountViewedActions(snapshot, vi.fn());
-    await Promise.resolve();
+    const mutations = observer.takeRecords();
     observer.disconnect();
 
     expect(mutations).toEqual([]);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { classifyPageMutations } from './page-observation';
+import { classifyPageMutations, collectReviewNodeIds } from './page-observation';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -23,6 +23,19 @@ describe('GitHub page mutations', () => {
       line.classList.add('highlighted');
     });
     expect(classifyPageMutations(noise)).toBeNull();
+  });
+
+  it('keeps loading regions in the redraw ledger without scheduling a pass', async () => {
+    const placeholder = document.createElement('div');
+    placeholder.id = 'diff-app';
+    placeholder.setAttribute('role', 'region');
+    placeholder.setAttribute('aria-label', 'Loading src/app.ts');
+    const records = await captureMutations(() => document.body.append(placeholder));
+    const ids = new Set<string>();
+    collectReviewNodeIds(placeholder, 'panel', ids);
+
+    expect(classifyPageMutations(records)).toBeNull();
+    expect(ids).toEqual(new Set([placeholder.id]));
   });
 
   it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", async () => {

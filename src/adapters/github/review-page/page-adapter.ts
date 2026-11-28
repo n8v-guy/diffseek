@@ -3,6 +3,8 @@ import { extensionOf } from '@diffseek/review';
 
 export const diffHeaderSelector = '[data-diff-header-wrapper="true"]';
 export const diffRegionSelector = '[role="region"][id^="diff-"]';
+// GitHub's "Loading <path>" region can share an id with the real panel.
+export const loadedDiffRegionSelector = `${diffRegionSelector}:not([aria-label^="Loading "])`;
 export const fileTreeSelector = '[role="tree"][aria-label="File Tree"]';
 export const fileTreeItemSelector = '[role="treeitem"]';
 const headerButtonSelector = `${diffHeaderSelector} button`;
@@ -16,7 +18,7 @@ export function fileTreeElement(root: ParentNode): HTMLElement | null {
 }
 
 export function diffRegionElements(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(diffRegionSelector)];
+  return [...root.querySelectorAll<HTMLElement>(loadedDiffRegionSelector)];
 }
 
 export type PageSnapshot =

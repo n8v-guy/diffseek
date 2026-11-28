@@ -117,6 +117,40 @@ describe('ReviewPresenter', () => {
     ).toBe('true');
   });
 
+  it('waits for the real panel before hiding an excluded file', () => {
+    const panel = document.getElementById('diff-config');
+    if (!panel) throw new Error('Missing fixture panel');
+    const loading = document.createElement('div');
+    loading.id = panel.id;
+    loading.setAttribute('role', 'region');
+    loading.setAttribute('aria-label', 'Loading config/app.json');
+    panel.replaceWith(loading);
+    const { snapshot, state, presenter } = excludingConfig();
+
+    presenter.apply(snapshot, state);
+    expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(filteredOut('config/app.json')).toBe(false);
+
+    loading.after(panel);
+    presenter.apply(excludingConfig().snapshot, state);
+    expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(panel.dataset.diffseekFilteredOut).toBe('true');
+    expect(filteredOut('config/app.json')).toBe(true);
+  });
+
+  it('does not rewrite visibility on unchanged panels or tree rows', () => {
+    const { snapshot, state, presenter } = excludingConfig();
+    presenter.apply(snapshot, state);
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.body, { attributes: true, subtree: true });
+
+    presenter.apply(snapshot, state);
+    const mutations = observer.takeRecords();
+    observer.disconnect();
+
+    expect(mutations).toEqual([]);
+  });
+
   it('keeps a folder visible when it contains an unavailable descendant', () => {
     document
       .getElementById('docs/readme.md')

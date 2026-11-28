@@ -186,7 +186,12 @@ function bindViewedAnchor(
 
 export function clearViewedAction(anchor: Element): void {
   actionHandlers.delete(anchor);
-  anchor.classList.remove(viewedActionClass, viewedPartialClass);
+  if (
+    anchor.classList.contains(viewedActionClass) ||
+    anchor.classList.contains(viewedPartialClass)
+  ) {
+    anchor.classList.remove(viewedActionClass, viewedPartialClass);
+  }
   if (anchor.getAttribute('class') === '') anchor.removeAttribute('class');
   for (const name of [
     'data-diffseek-viewed-action',

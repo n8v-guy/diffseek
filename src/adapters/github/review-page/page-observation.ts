@@ -19,6 +19,7 @@ import {
   fileTreeItemSelector,
   fileTreeSelector,
   generatedNoticeLinkSelector,
+  loadedDiffRegionSelector,
 } from './page-adapter';
 
 const ariaLabelAttribute = 'aria-label';
@@ -38,7 +39,7 @@ const controlLabels = new Set([
 const structuralSelector = [
   fileTreeSelector,
   fileTreeItemSelector,
-  diffRegionSelector,
+  loadedDiffRegionSelector,
   diffHeaderSelector,
   'button[aria-label="Viewed"]',
   'button[aria-label="Not Viewed"]',

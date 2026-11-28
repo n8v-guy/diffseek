@@ -170,6 +170,30 @@ describe('scanPage', () => {
     expect(ready.viewedControl('src/app.ts')).not.toBeNull();
   });
 
+  it('binds only the real panel when GitHub streams a loading region with its id', () => {
+    const panel = document.getElementById('diff-app');
+    if (!panel) throw new Error('Missing fixture panel');
+    const key = regionStructureKey(document);
+    const loading = document.createElement('div');
+    loading.id = panel.id;
+    loading.setAttribute('role', 'region');
+    loading.setAttribute('aria-label', 'Loading src/app.ts');
+    panel.replaceWith(loading);
+
+    const pending = scanPage(document);
+    if (!pending.supported) throw new Error(pending.reason);
+    expect(pending.files.find(({ path }) => path === 'src/app.ts')?.capabilities)
+      .toEqual({ collapse: false, viewed: false });
+    expect(pending.region('src/app.ts')).toBeNull();
+
+    loading.after(panel);
+    const ready = scanPage(document);
+    if (!ready.supported) throw new Error(ready.reason);
+    expect(ready.region('src/app.ts')).toBe(panel);
+    expect(ready.viewedControl('src/app.ts')).not.toBeNull();
+    expect(regionStructureKey(document)).toBe(key);
+  });
+
   it('does not catalog folder rows when a descendant file has duplicate regions', () => {
     const tree = document.querySelector('[role="tree"]');
     const file = document.getElementById('src/app.ts');
