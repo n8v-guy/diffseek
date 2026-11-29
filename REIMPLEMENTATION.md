@@ -1,235 +1,259 @@
 # Reimplementing DiffSeek from first principles
 
-This guide describes the behavior and architecture needed to build DiffSeek
-from first principles. It derives the design from the review problem and gives
-an implementation and verification order.
+## Guiding principles
 
-## 1. The problem and the boundary
+Make observation, classification, projection, viewed commands, and preference
+writes idempotent. Skip work when the page or store already has the desired
+state.
 
-A large GitHub pull request creates two costs: finding the files relevant to a
-reviewer, and repeatedly marking known categories of files viewed. DiffSeek
-reduces those costs inside GitHub's **Files changed** experience. GitHub remains
-the source of truth for membership, order, diff content, viewed state, and the
-actual viewed action. The extension owns labels, filter selection, visibility,
-aggregate progress, and its own controls. It has no review backend and uses the
-user's GitHub session.
+Prefer the smallest change that works. Minimize DOM writes and network requests.
+Compare the desired plan with the last applied plan and write only what changed
+or what GitHub replaced.
 
-That boundary dictates the primary loop:
+Use pure functions for policy, with data in and data out. Keep observation,
+policy, and effects separate. Put effects at the edges in page, network, and
+storage adapters and thin extension entry points.
 
-```text
-GitHub route and rendered DOM
-  -> normalized observation (file tree, diff regions, native capabilities)
-  -> retained review catalog + repository metadata
-  -> file labels + one filter predicate
-  -> pure desired view (tree, diffs, menu, viewed scopes)
-  -> minimal DOM writes and queued native clicks
-  -> observe GitHub's response, then reconcile
-```
+## Review boundary and session
 
-The implementation layers follow that loop: pure review and metadata policy;
-page, network, and storage adapters; session orchestration; and thin browser
-extension entry points. Keep observation, policy, and effects separate so
-GitHub markup changes cannot alter filtering rules.
+DiffSeek helps reviewers find relevant files and mark groups of files viewed
+in GitHub's Files changed view. GitHub owns file membership and order, diff
+content, viewed state, and the native Viewed action. DiffSeek owns labels,
+filter selection, visibility, aggregate progress, and its own controls. It
+uses the reviewer's GitHub session and has no review backend.
 
-## 2. Start with a disposable review session
+Identify a review by repository and pull number from the current route. On
+signed-in pages, redirect the classic `/files` route to the modern changes view
+before starting. On navigation, stop the old session and cancel its observers
+and actions. Guard pending metadata results and cache writes with the owning
+session's generation so late results cannot update another review. Discard
+session state on stop. Cached metadata and saved preferences have their own
+lifetimes.
 
-Identify a review by repository and pull number, derived from the URL. A classic
-`/files` URL redirects to the modern changes view before starting, except for
-signed-out pages. On navigation, stop the old session, cancel its observers and
-actions, and guard pending metadata results with a generation. A late result
-must never update the next review.
+## Page observation and review catalog
 
-The first session can paint from cached or bundled metadata immediately. Later
-reads refine classification. Review state is disposable; only the special
-defaults and the tab's saved selection survive as described below. This makes
-navigation and GitHub's page replacement ordinary lifecycle events.
+Read each file's path, status, and diff anchor from the tree in GitHub's order.
+Join the row to a diff region only when the anchor identifies exactly one
+region. Use the same join for renames. Read viewed and collapse capabilities,
+GitHub's owner tooltip, and its generated notice from the joined region. A
+missing or duplicate region removes native capabilities while the file remains
+in the catalog. Malformed or incomplete rows stay visible and native.
 
-## 3. Observe facts; do not treat DOM nodes as durable objects
+Keep GitHub selectors in the page adapter. Return normalized facts and
+functions that re-find the current row, region, and Viewed button, since
+GitHub can replace them while streaming or applying an action.
 
-The file tree establishes review membership and order. Each file row supplies
-its path, status, and `#diff-…` anchor; the matching diff region supplies
-viewed and collapse capabilities, GitHub's owner tooltip, and any generated
-notice. Join a row to a region only when that anchor identifies exactly one
-region. A missing or duplicated panel leaves a file in the catalog without
-native capabilities. A malformed or incomplete row is unavailable and stays
-visible and native. Renames bind through the tree's anchor, not a guessed diff
-header path.
+Keep a path-keyed catalog for the session across temporarily missing panels or
+empty rescans. Retain labels, known owners, and any generated notice already
+seen. Retain viewed state when the control is absent and refresh it when the
+control returns. Refresh capabilities from the current page. Reclassify when
+paths, statuses, owners, generated notices, or metadata change. A panel remount
+alone leaves classification intact.
 
-Return normalized file records and functions that **re-find** the current tree
-row, region, and viewed button. GitHub mounts and replaces nodes while streaming
-the diff; retaining a button reference across an action is incorrect. The page
-adapter is the only place that should understand GitHub selectors. Record page
-fixtures and test this boundary against missing, duplicate, renamed, streamed,
-and replaced regions; future GitHub markup still needs live verification.
+## Repository metadata
 
-Keep a path-keyed catalog across short-lived missing panels or empty rescans.
-Preserve labels, known owners, and the fact that GitHub displayed its generated
-notice; refresh viewed state and capabilities from live controls when present.
-Changing panels alone must not erase classification. Recompute classification
-when paths, statuses, owners, generated notice, or metadata change.
+Use cached or bundled metadata for the first paint and update labels as reads
+finish. Overlay the pull's changed metadata files on the branch copy. Each
+changed file replaces its branch counterpart in full, and a deletion removes
+it. Read only changed metadata paths from the pull's resolved head.
 
-## 4. Build labels from independent sources
+Use one authenticated GitHub code search to list default-branch
+`.gitattributes` and CODEOWNERS paths with blob IDs. Fetch only the chosen
+CODEOWNERS and attributes ancestral to observed paths. Cache texts by path and
+blob. A streamed path can require another known ancestor even with a fresh
+listing. Cache a signed-in empty search as an empty listing. Treat sign-out,
+HTTP errors, malformed JSON, search errors, and excess pages as failures.
 
-Each observed file gets labels for owner, group, format, generated, and change
-status; a viewed file also gets `viewed=true`. Owner comes from the selected
-CODEOWNERS rule, or GitHub's owner tooltip when no rule matches. Group and
-language may come from `.gitattributes`. If any repository attribute rule sets
-`group` or `linguist-language`, that repository guidance replaces **all**
-built-in group and format rules. Without such guidance, built-in rules apply;
-an unmatched group uses `No groups` and an unmatched format uses the extension.
-Generated is true if attributes or a built-in rule say so, **or** GitHub shows
-its precise “not rendered by default” placeholder. Status comes from the file
-tree. Compose these sources in one labeling step.
+Keep the existing listing on failure. With no cached listing, probe the root
+attributes and all three CODEOWNERS locations together. Use those four probes
+at the base branch for a non-default base, since GitHub derives ownership from
+the base. The probes cover only those locations.
 
-Preserve fallback labels (`No owner`, `No groups`, `No extension`) in data, so
-mixed categories stay filterable. Omit a facet from the menu when its sole
-value is its fallback.
-Multiple owners are multiple values of the same facet, not separate files.
+Keep the branch listing fresh for seven days and the pull overlay for two.
+Reuse a fresh overlay's stored head and files, including deletions. Check the
+head when a new metadata diff path arrives. Serve a due copy immediately and
+reread it after three seconds without a native page change. On failure, keep
+the previous text and timestamp. Retry a failed lookup once, then wait for
+another quiet opportunity.
 
-For repository rules, use one CODEOWNERS location in GitHub's precedence order:
-`.github/CODEOWNERS`, root `CODEOWNERS`, then `docs/CODEOWNERS`. Within that file,
-the last matching rule wins, including a rule with no owners. Apply nested
-`.gitattributes` from ancestor directories in order; later matching assignments
-override earlier ones. Only `group`, `linguist-language`, and
-`linguist-generated` are interpreted. Patterns support `*` and `?` within a
-path segment, `**` across segments, and `**/` for optional ancestor
-directories. A CODEOWNERS pattern without a slash matches a name at any depth;
-a leading slash anchors it to the root, and a trailing slash includes
-descendants. Ignore unsupported CODEOWNERS negation and character classes.
-Attribute patterns without a slash match file names in their directory tree;
-those with a slash match relative to their attributes file. Assignments can
-set, unset, or reset an attribute, with later matches winning. This is a
-deliberate subset of Git and GitHub pattern syntax.
+Route content script reads through the service worker. The extension needs
+the `storage` permission and host access to GitHub and its raw-file domain.
+Take a repository for metadata search, a repository and pull number for head
+lookup, and a repository, ref, and path for raw files. Validate repository,
+ref, and path at that boundary and construct raw requests there.
 
-## 5. Make metadata useful without blocking the review
+## Labels and rule precedence
 
-The metadata model has two levels: a cached branch listing and file texts, then
-an overlay for metadata files actually changed by this pull. A changed file
-replaces its entire branch counterpart; a deletion removes it. Unchanged
-metadata never merges line by line. Classify with the cached copy first, then
-update when reads finish.
+Compose independent label sources for owner, group, format, generated, and
+change status. Add `viewed=true` for a viewed file. Read change status from the
+tree as added, deleted, renamed, or modified.
 
-For the default branch, one authenticated GitHub code search lists all
-`.gitattributes` and CODEOWNERS paths with blob IDs. Read only the chosen
-CODEOWNERS and attribute files ancestral to observed diff paths. Cache texts by
-path and blob; a new streamed path may require another known ancestor file even
-when the listing is fresh. A signed-in empty search is a valid cached empty
-listing. Treat sign-out, HTTP errors, malformed JSON, search errors, and excess
-pages as failure. On failure retain an existing listing. With no cache, probe
-the root attributes and all three CODEOWNERS locations together. For a
-non-default base, probe those same four locations at that base branch; GitHub
-derives ownership from the base. This fallback deliberately cannot discover
-nested attribute files.
+Use the first available CODEOWNERS file in order of precedence.
+`.github/CODEOWNERS` comes first, then root `CODEOWNERS`, then
+`docs/CODEOWNERS`. The last matching rule wins, including a rule with no
+owners. Use GitHub's owner tooltip when no rule matches. Keep multiple owners
+as values of one file's owner facet.
 
-Read a pull's changed metadata files at its resolved head, with deletion as a
-real overlay value. Reuse a stored head and files while fresh; a newly arrived
-metadata diff path requires a head check. Cache the branch listing for seven
-days and the pull overlay for two days. Serve a due copy immediately and reread
-after three seconds with no native page change. Failure keeps the old text and
-old timestamp; retry once for a failed lookup, then wait for another quiet
-opportunity. Commit cache results only while the session generation still owns
-them.
+Apply nested `.gitattributes` from ancestor directories in order. Interpret
+only `group`, `linguist-language`, and `linguist-generated`. Assignments can
+set, unset, or reset a value, and later matching assignments win. If any
+repository rule sets a group or language, use repository rules for both group
+and format in place of all built-in rules for those facets. Use built-ins in
+the absence of such guidance. Use the extension for an unmatched format.
 
-Raw-file requests accept a repository, ref, and path rather than an arbitrary
-URL. Metadata search accepts a repository, and pull-head lookup accepts a
-repository and pull number. The extension requires `storage` and hosts on
-GitHub and its raw file domain. The content script asks the service worker to
-perform these reads. Validate the repository, ref, and path at that boundary.
+A file is generated if its effective attributes or a built-in rule marks it
+generated, or GitHub has shown its precise “not rendered by default” notice
+beside Load Diff. A later attribute assignment can clear an earlier generated
+mark. A seen GitHub notice keeps the file generated even after the diff loads.
 
-## 6. Use one filter predicate and one projection
+Support `*` and `?` within a segment, `**` across segments, and `**/` for
+optional ancestor directories. A CODEOWNERS pattern without a slash matches
+a name at any depth. A leading slash anchors it to the root and a trailing
+slash includes descendants. Ignore CODEOWNERS negation and character classes.
+Attribute patterns without a slash match names throughout their directory
+tree. Patterns with a slash are relative to the attributes file's directory.
 
-Represent selection as excluded values per facet. A file is hidden when, for
-**any** facet, it has at least one label in that facet and **all** its values
-there are excluded. Thus multiple values within one facet are OR, while facets
-combine with AND. This matters for a file owned by two teams: excluding one
-team must not hide it while the other remains selected. Keep the original file
-order.
+Keep the fallback values `No owner`, `No groups`, and `No extension` in the
+labels. Omit a facet when its only menu value is its fallback. Sort values by
+name, with fallbacks last and repository language labels before extensions.
 
-Project every menu row from the full file set: `total`, `visible`, markable
-`counted`, viewed count, and action paths. A category's circle and viewed click
-use every markable file in that category, even if the current filter hides it;
-its badge is still `visible/total`. A folder's circle and click use markable
-descendants passing the active filters **except** the Viewed hiding rule.
-Individual file circles apply to that file. Empty, partial, and filled states
-must derive from the same action scope that a click will use.
+## Filter and viewed projection
 
-Only one model may own menu counts and actual visibility. DiffSeek therefore
-clears active native filters before taking over GitHub's menu and restores its
-hidden native items on teardown. Its “only” and “all” shortcuts change just one
-facet. A filter click never scrolls, navigates, changes the URL hash, or
-reorders files.
+Store selection as excluded values per facet. Use one predicate to hide a file
+when any facet has at least one value on that file and every one of those
+values is excluded. This gives OR within a facet and AND across facets. A
+file with two owners passes the owner filter while either remains included.
 
-## 7. Apply the projection without taking over GitHub's review state
+Use one pure projection for tree and diff visibility, menu counts, and viewed
+indicators and actions. Keep GitHub's file order. For each menu row, project the
+total and visible counts from the full file set, and derive the markable count,
+viewed count, and action paths from that row's viewed scope.
 
-Hide a nonmatching file's tree row and diff region with the same
-`data-diffseek-filtered-out` attribute and CSS `display: none !important`.
-Mark empty folders the same way; preserve unavailable rows and their ancestors.
-Never click GitHub's collapse control to filter: a reviewer collapse must
-survive a filter change. Remove the attribute from marked nodes, including
-detached nodes, on teardown.
+- A menu category includes every markable file in the category, regardless of
+  filters. Its badge still reads visible over total.
+- A folder includes markable descendants that pass all active filters except
+  the Viewed hiding rule.
+- An individual file's scope is that file when it has a native Viewed control.
 
-Draw viewed circles over GitHub's existing icon wrappers with CSS, with a
-small delegated click target. Inserting controls into the React-owned file
-tree caused GitHub to rebuild it. The empty/partial/filled visual must also
-have an accessible name and pressed state.
+Files without a native Viewed control contribute to row totals and stay outside
+viewed scopes. Derive the circle and its action from the same scope. The circle
+is empty when none are viewed, partial when some are viewed, and filled when
+all are viewed. Clicking an empty or partial circle marks only unread files.
+Clicking a filled circle unmarks all files in scope.
 
-Viewed actions are commands against GitHub's current buttons. Queue commands
-in invocation order; before each file, re-resolve its control and skip if its
-desired state already holds. Click and wait for GitHub's observed aria state
-change (or a failure guard if GitHub ignores the click). A user click on a
-native control invalidates a queued command for that file. Cancel the queue on
-session stop. A failed action is reported, not retried in an action storm.
-Auto-view uses the same path once per generated file after metadata settles;
-it does not continually enforce viewed state.
+## Page and menu presentation
 
-## 8. Reconcile on meaningful changes, with minimal writes
+Hide filtered tree rows, their diff regions, and empty folders with
+`data-diffseek-filtered-out` and CSS `display: none !important`. Keep
+unavailable rows and their ancestors visible. Keep reviewer collapses intact
+by leaving GitHub's collapse controls untouched. A filter click preserves
+the route and URL hash and issues no scroll command. Hiding panels can shift
+the browser's scroll offset. On teardown, remove the attribute even from
+detached nodes.
 
-GitHub streams and redraws the tree, panels, and menu. Classify mutations into
-immediate changes (viewed/collapse aria, menu, tree replacement) and coalesced
-structural changes; ignore diff-body noise and the extension's own writes.
-Prefer page events and animation frames to delays. Keep a tree structure key,
-region structure key, and classification key, so panel remounts can refresh
-capabilities without reparsing metadata. A pure view plan describes the desired
-page and menu. Compare it with the last applied plan and write only changed
-surfaces, or a surface whose DOM GitHub replaced. Do not rebuild an owned menu
-when its visible model is unchanged.
+Draw circles with CSS at the corners of GitHub's existing tree icon wrappers
+to preserve the React-owned structure. Delegate the viewed click within the
+icon wrapper and leave the rest of the row to GitHub's navigation. Give each
+circle an accessible name. Use an outline with `aria-pressed="false"` for
+empty, an off-center disc in a ring with `aria-pressed="mixed"` for partial,
+and a solid circle with a check and `aria-pressed="true"` for filled.
 
-During an auto-view batch, defer mutation reconciliation until the batch ends.
-Counts show `…` until the first metadata read settles. The closed filter
-button's reset icon appears only for review-scoped exclusions; it is one
-persistent sibling whose CSS controls visibility, and the menu reset keeps its
-place without entering keyboard order when inactive.
+Clear active native filters before hiding GitHub's menu rows. Restore those
+rows on teardown. Use GitHub's screen-height overlay as the sole scroll
+container. Match its light, dark, and automatic themes.
 
-## 9. Keep preference lifetimes distinct
+Start the menu with Viewed files, even at zero. Show Generated files next when
+generated files exist, followed by Owners, Groups, Formats, and Change status
+in that order when they have values. Show `…` for counts until the first
+metadata read settles. When a row has a viewed action, its count badge and
+circle invoke the same command. Otherwise show its count as plain text.
 
-With no saved defaults, hide viewed and generated files and auto-view generated
-files. A **present** saved record, even an empty one, overrides that implicit
-initial state; reading it does not write it back. The viewed and generated rows
-cycle `Show now` → `Hide now` → `Always hide` → `Show now`.
-“Always hide” is an extension-wide default in local storage. Auto-view is a
-separate saved switch. Other exclusions are review-scoped and saved in that
-tab's session storage, keyed by review, so reload and return restore them while
-a fresh tab starts from defaults. Reset clears only those review-scoped
-exclusions.
+Use a check for inclusion, no mark for exclusion, and a dash for an
+extension-wide hidden default. Give the remembered rows a tooltip and
+accessible label with the current and next cycle step. Show the separate
+auto-view switch as pressed when enabled. Disable the generated row's
+controls while auto-view work is pending.
 
-## 10. A safe construction and verification order
+In sections with multiple values, offer “only” to include one value. In
+sections with exclusions, offer “all” to include every value. Each shortcut
+affects only its facet. Make both available on hover and keyboard focus,
+and keep focus on the corresponding control when the menu updates. Arrow
+keys move through enabled menu buttons. Home and End reach the first and last.
 
-1. Model a page observation and session lifecycle; test missing, duplicate,
-   renamed, streamed, and replaced diff regions with the recorded fixtures.
-2. Implement metadata parsing, branch listing, pull overlay, cache freshness,
-   and stale-session protection as pure or injected operations.
-3. Build labels, the exclusion predicate, ancestor index, and row projections.
-   Test multi-owner OR behavior and category versus folder viewed scopes.
-4. Render tree and diff visibility and the menu from one projection. Verify
-   native filters are cleared, unsupported files stay visible, and teardown
-   restores GitHub's nodes and styles.
-5. Add queued native viewed actions and auto-view. Verify confirmation,
-   replacement of controls, cancellation, and ignored clicks.
-6. Add mutation classification and plan-based throttling. Run fixture browser
-   flows and live review performance checks; the latter detect GitHub markup
-   changes and unwanted React redraws that fixtures cannot predict.
+Keep the menu's Reset filters space reserved when there are no review-scoped
+exclusions, with the control invisible and outside keyboard order. Use one
+persistent sibling for the bare reset icon outside the filter button's
+top-right corner. CSS shows it only when the menu is closed and review-scoped
+exclusions exist.
 
-The critical acceptance conditions are behavioral: GitHub remains authoritative;
-the tree and diff always agree; badges and clicks use the same set; changed
-metadata can alter labels without a page reload; and a stale session cannot
-write into a new one. The remaining implementation choices are replaceable.
+## Native viewed commands and notifications
+
+Queue viewed commands in invocation order. Before each file, re-find its
+current Viewed button and skip the click if the desired state already holds.
+After a click, wait for GitHub's observed ARIA state change, with a failure
+guard for an ignored click. A reviewer's native click invalidates queued
+commands for that file. Stop the queue with the session. Report a failed
+action and leave any retry to the reviewer.
+
+After metadata settles, auto-view uses the same queue once per generated file.
+A generated file without a loaded Viewed button stays pending until GitHub
+supplies one. Leave subsequent viewed changes to the reviewer.
+
+Announce short, generic messages for viewed actions and preference changes in
+a polite live region. Omit repository paths and counts. Show progress for a
+multi-file action and replace it with the result. Show only the result for a
+single-file action. Share one progress message across an auto-view run as
+files stream in. For partial or full failure, give a short retry prompt and
+leave the native controls to show which files remain unread.
+
+Keep a finished message up for a minimum interval. After that interval, dismiss
+it on the reviewer's next click, key press, or wheel scroll. A newer message
+replaces it. A click on the message itself dismisses it immediately.
+
+## Reconciliation
+
+Handle viewed and collapse ARIA changes, menu changes, and tree replacement
+immediately. Coalesce streamed structural changes on an animation frame.
+Ignore diff-body noise and DiffSeek's own writes. Defer mutation reconciliation
+during an auto-view batch until it ends.
+
+Track separate keys for tree structure, region structure, and classification.
+Use them to refresh capabilities on remount without reparsing metadata. Apply
+the page and menu portions of the pure plan independently so replaced nodes
+receive the current presentation and an unchanged owned menu keeps its DOM.
+
+## Preference lifetimes
+
+With no saved defaults, hide viewed and generated files and auto-view
+generated files. Honor any saved record, including an empty one, and leave
+storage untouched on read.
+
+The Viewed files and Generated files filter controls cycle from Show now to
+Hide now to Always hide and back to Show now. The fresh implicit always-hide
+state advances to Show now on its first click. Hide now applies to the current
+review. Always hide is an extension-wide default in local storage, as is the
+separate generated auto-view setting. Toggling auto-view leaves filter
+selection unchanged.
+
+Store review-scoped exclusions in the tab's session storage, keyed by review.
+Restore them on reload or return. A fresh tab starts from defaults. Reset
+clears only the review-scoped exclusions.
+
+## Construction and verification
+
+1. Build observation and the session lifecycle. Use recorded fixtures for
+   missing, duplicate, renamed, streamed, and replaced diff regions.
+2. Implement metadata parsing, listing, overlay, freshness, and generation
+   guards with pure functions or injected effects. Verify that changed
+   metadata updates labels without a reload and that stale results are dropped.
+3. Build labels, the ancestor index, the filter predicate, and the projection.
+   Verify multi-owner matching and category, folder, and individual viewed
+   scopes.
+4. Render from the projection. Verify tree and diff agreement, native filter
+   clearing, focus, unavailable rows, and restoration of nodes and styles on
+   teardown.
+5. Add queued native commands and auto-view. Verify observed confirmation,
+   control replacement, cancellation, ignored clicks, and pending files.
+6. Add mutation classification and plan comparison. Use fixture browser flows
+   and live review performance checks to detect GitHub markup drift and
+   unwanted tree redraws.
