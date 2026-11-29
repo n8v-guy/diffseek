@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { baseline, totalFiles } from './config.ts';
 import {
@@ -6,16 +6,16 @@ import {
   expectCounter,
   hasCounter,
   openMenu,
+  readCounter,
   settleCounts,
   showAllSections,
   showFacet,
   waitForToasts,
 } from './page.ts';
 import { openReview, withPage } from './session.ts';
-import { collectFileIds, collectFileStates, setFileViewed } from './tree.ts';
+import { collectFileIds, collectFileStates, setFileViewed, waitForFileReviewWrites } from './tree.ts';
 
-const clearAllSelector =
-  '[data-diffseek-menu-viewed-action][data-viewed-facet="viewed"][data-viewed-value="true"]';
+const viewedCategory = '[data-viewed-facet="viewed"][data-viewed-value="true"]';
 
 /** Puts the demo PR back to exactly the baseline files viewed. */
 export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
@@ -31,11 +31,16 @@ export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
   await showAllSections(page);
   // A menu row marks its whole category, so one click on the Viewed row
   // clears every viewed file before the baseline files go back on.
-  const clearAll = page.locator(clearAllSelector);
-  if ((await clearAll.count()) > 0 && (await clearAll.getAttribute('aria-label')) === 'Unmark all') {
-    await clearAll.click();
+  const viewed = await readCounter(page);
+  if (viewed > 0) {
+    const count = page.locator(`[data-diffseek-menu-count-action]${viewedCategory}`);
+    await expect(count).toHaveText(new RegExp(`/${viewed}$`), { timeout: 20_000 });
+    await Promise.all([
+      waitForFileReviewWrites(page, 'DELETE', viewed, 20_000),
+      page.locator(`[data-diffseek-menu-viewed-action]${viewedCategory}[aria-label="Unmark all"]`).click(),
+    ]);
     await waitForToasts(page);
-    await hasCounter(page, 0);
+    await expectCounter(page, 0);
   }
   await closeMenu(page);
   const ids = await collectFileIds(page);
@@ -48,9 +53,7 @@ export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
   }
   await waitForToasts(page);
   await expectCounter(page, baseline.length);
-  // GitHub saves viewed marks in the background. Reload to prove they stuck
-  // before the browser closes, and go again if the server still disagrees.
-  await page.waitForTimeout(5_000);
+  // Reload to prove the confirmed writes stuck before the browser closes.
   await openReview(page);
   if (!(await hasCounter(page, baseline.length))) {
     if (attempt >= 3) throw new Error('Baseline did not stick after 3 tries');

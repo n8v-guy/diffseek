@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import {
   clipHeight,
@@ -20,7 +20,6 @@ import {
 } from './geometry.ts';
 import {
   closeMenu,
-  cursorOn,
   expectCounter,
   expectNoToast,
   facetToggle,
@@ -29,11 +28,10 @@ import {
   paymentsRow,
   restPointer,
   settleCounts,
-  waitForQuiet,
   waitForToasts,
   webRow,
 } from './page.ts';
-import { expandTo, ownAction, treeRow } from './tree.ts';
+import { expandTo, ownAction, setFolderExpanded, treeRow } from './tree.ts';
 
 const pressed = 'aria-pressed';
 
@@ -61,14 +59,14 @@ export async function noiseCut(page: Page): Promise<NoiseCutCapture> {
   // generated files are marked viewed as soon as the PR loads.
   await settleCounts(page, 58);
   await expectCounter(page, 58);
-  await waitForQuiet(page);
+  await waitForToasts(page, 90_000);
   const row = page.locator('.diffseek-menu-row:has([data-filter-kind="generated"])');
   const pill = row.locator('[data-diffseek-always-read]');
   if ((await pill.getAttribute(pressed)) !== 'true') throw new Error('auto-view is not on for a fresh install');
   // The file tree, the counter and the open menu all show.
   const clip = await tabBarClip(page);
   await restPointer(page);
-  await waitForQuiet(page);
+  await waitForToasts(page, 90_000);
   await expectNoToast(page);
   const signs = await signBox(page, ['viewed', 'generated'], clip);
   const pillBox = await outBox(pill, clip, 0, 0);
@@ -118,7 +116,7 @@ export async function onlySplit(page: Page): Promise<OnlySplitCapture> {
   const subjects = [button, menu.locator('[data-filter-kind="generated"]'), webRow(page)];
   const beforeClip = await frame(page, subjects, clipWidth, clipHeight, 4);
   await row.hover();
-  await cursorOn(page, only);
+  await only.hover();
   const beforeCrop = halfCrop(await menu.boundingBox(), beforeClip);
   const onlyBox = await outBox(only, beforeClip, beforeCrop, 0);
   const beforeShot = await shoot(page, beforeClip);
@@ -136,37 +134,18 @@ export async function onlySplit(page: Page): Promise<OnlySplitCapture> {
   const afterClip = await frame(page, subjects, clipWidth, clipHeight, 4);
   // "all" only shows while its section title is hovered.
   const ownersTitle = page.locator('.diffseek-menu-section:has([data-filter-kind="owners"]) .diffseek-menu-section-title');
-  const ownersAll = ownersTitle.locator('[data-filter-all]');
+  const all = '[data-filter-all]';
+  const ownersAll = ownersTitle.locator(all);
   await ownersTitle.hover();
-  await cursorOn(page, ownersAll);
-  await page.waitForTimeout(300);
-  await expectOnlyAllHovered(page);
+  await ownersAll.hover();
+  await ownersTitle.locator(`${all}:hover`).waitFor();
+  await expect(menu.locator('.diffseek-menu-row:is(:hover, :focus-within)')).toHaveCount(0);
   const afterCrop = halfCrop(await menu.boundingBox(), afterClip);
   const allBox = await outBox(ownersAll, afterClip, afterCrop, 640);
   // Reset filters, on the menu's top-right corner, brings every section back.
   const resetBox = await outBox(menu.locator('[data-reset-filters]'), afterClip, afterCrop, 640);
   const afterShot = await shoot(page, afterClip);
   return { beforeShot, afterShot, beforeCrop, afterCrop, onlyBox, allBox, resetBox };
-}
-
-/** In the After half, the "all" pill is the one hovered thing in the menu. */
-async function expectOnlyAllHovered(page: Page): Promise<void> {
-  const state = await page.evaluate((selector) => {
-    const menu = document.querySelector(selector);
-    const rows = [...(menu?.querySelectorAll('.diffseek-menu-row') ?? [])];
-    const all = menu?.querySelector('.diffseek-menu-section:has([data-filter-kind="owners"]) [data-filter-all]');
-    const payments = rows.find((row) => row.querySelector('[data-filter-value="@acme/payments"]'));
-    const paymentsOnly = payments?.querySelector('.diffseek-menu-only');
-    return {
-      busy: rows.filter((row) => row.matches(':hover, :focus-within')).map((row) => row.textContent.trim()),
-      allHovered: Boolean(all?.matches(':hover')),
-      paymentsBackground: payments && getComputedStyle(payments).backgroundColor,
-      paymentsOnly: paymentsOnly && getComputedStyle(paymentsOnly).opacity,
-    };
-  }, menuSelector);
-  if (state.busy.length > 0 || !state.allHovered || state.paymentsOnly !== '0') {
-    throw new Error(`Only the "all" pill should look hovered: ${JSON.stringify(state)}`);
-  }
 }
 
 /**
@@ -185,11 +164,7 @@ export async function viewedBadges(page: Page): Promise<ViewedBadgesCapture> {
       .filter((node) => !node.parentElement?.closest('[role="treeitem"][aria-expanded="true"]:not([id="web"])'))
       .map((node) => node.id),
   );
-  for (const id of others) {
-    // An open folder's box covers its children, so click its own chevron.
-    await page.locator(`[role="treeitem"][id="${id}"] > div .PRIVATE_TreeView-item-toggle`).first().click();
-    await page.waitForTimeout(200);
-  }
+  for (const id of others) await setFolderExpanded(treeRow(page, id), false);
   const folder = treeRow(page, 'web');
   const action = await ownAction(folder);
   if ((await action.getAttribute(pressed)) !== 'mixed') {
@@ -197,7 +172,7 @@ export async function viewedBadges(page: Page): Promise<ViewedBadgesCapture> {
     throw new Error(`web folder circle is ${pressedState}, expected mixed at the 12/82 baseline`);
   }
   await openMenu(page);
-  await waitForQuiet(page);
+  await waitForToasts(page, 90_000);
   if ((await (await ownAction(folder)).getAttribute(pressed)) !== 'mixed') throw new Error('web folder left the baseline');
   const clip = await tabBarClip(page);
   await restPointer(page);

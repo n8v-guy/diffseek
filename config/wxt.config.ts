@@ -54,7 +54,7 @@ export default defineConfig({
   vite: () => ({
     resolve: { tsconfigPaths: true },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         treeshake: {
           // Public entries re-export whole layers. Only stylesheets are import side effects.
           moduleSideEffects: (id) => id.endsWith('.css'),

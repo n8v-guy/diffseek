@@ -26,16 +26,28 @@ function viewportOf(page: Page): { width: number; height: number } {
  */
 export async function settleLayout(page: Page): Promise<void> {
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
-  await page.waitForTimeout(300);
+  await layoutProbe(page, true);
   await page.screenshot({ type: 'png' });
-  await page.waitForTimeout(300);
+  await layoutProbe(page, true);
 }
 
-function layoutProbe(page: Page): Promise<string> {
-  return page.evaluate((selector) => {
-    const menu = document.querySelector(selector)?.getBoundingClientRect();
-    return [scrollX, scrollY, Math.round(menu?.x ?? -1), Math.round(menu?.y ?? -1)].join(',');
-  }, menuSelector);
+function layoutProbe(page: Page, waitForStability = false): Promise<string> {
+  return page.evaluate(async ({ selector, stable }) => {
+    const measure = () => {
+      const menu = document.querySelector(selector)?.getBoundingClientRect();
+      return [scrollX, scrollY, Math.round(menu?.x ?? -1), Math.round(menu?.y ?? -1)].join(',');
+    };
+    if (!stable) return measure();
+    const deadline = performance.now() + 5_000;
+    let before: string | undefined;
+    do {
+      await new Promise(requestAnimationFrame);
+      const after = measure();
+      if (before === after) return after;
+      before = after;
+    } while (performance.now() < deadline);
+    throw new Error(`Layout did not settle: ${before}`);
+  }, { selector: menuSelector, stable: waitForStability });
 }
 
 /**
