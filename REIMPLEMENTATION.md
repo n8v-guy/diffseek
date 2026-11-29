@@ -24,20 +24,22 @@ uses the reviewer's GitHub session and has no review backend.
 
 Identify a review by repository and pull number from the current route. On
 signed-in pages, redirect the classic `/files` route to the modern changes view
-before starting. On navigation, stop the old session and cancel its observers
-and actions. Guard pending metadata results and cache writes with the owning
-session's generation so late results cannot update another review. Discard
-session state on stop. Cached metadata and saved preferences have their own
-lifetimes.
+before starting. Set the `new_files_changed=true` attempt marker and preserve
+the original diff hash. Leave the classic page alone if it carries that marker.
+On navigation, stop the old session and cancel its observers and actions.
+Guard pending metadata results and cache writes with the owning session's
+generation so late results cannot update another review. Discard session
+state on stop. Cached metadata and saved preferences have their own lifetimes.
 
 ## Page observation and review catalog
 
 Read each file's path, status, and diff anchor from the tree in GitHub's order.
 Join the row to a diff region only when the anchor identifies exactly one
-region. Use the same join for renames. Read viewed and collapse capabilities,
-GitHub's owner tooltip, and its generated notice from the joined region. A
-missing or duplicate region removes native capabilities while the file remains
-in the catalog. Malformed or incomplete rows stay visible and native.
+loaded region. Use the same join for renames. Read viewed and collapse
+capabilities, GitHub's owner tooltip, and its generated notice from the joined
+region. Keep the file in the catalog without native capabilities while its
+diff is missing, still loading, or has duplicate loaded regions. Malformed or
+incomplete rows stay visible and native.
 
 Keep GitHub selectors in the page adapter. Return normalized facts and
 functions that re-find the current row, region, and Viewed button, since
@@ -69,12 +71,15 @@ attributes and all three CODEOWNERS locations together. Use those four probes
 at the base branch for a non-default base, since GitHub derives ownership from
 the base. The probes cover only those locations.
 
-Keep the branch listing fresh for seven days and the pull overlay for two.
-Reuse a fresh overlay's stored head and files, including deletions. Check the
-head when a new metadata diff path arrives. Serve a due copy immediately and
-reread it after three seconds without a native page change. On failure, keep
-the previous text and timestamp. Retry a failed lookup once, then wait for
-another quiet opportunity.
+Key branch metadata by repository and base branch, and the overlay by pull
+number within that cache. Keep the branch listing fresh for seven days and the
+pull overlay for two. Reuse a fresh overlay's head and files, including
+deletions. Check the head when a new metadata diff path arrives and keep the
+overlay's original timestamp if the head is unchanged. Serve a due copy
+immediately and reread it after three seconds without a native page change.
+Another quiet reread requires a native page change. On failure, keep the
+previous text and timestamp. Retry a failed lookup once, then wait for the
+next quiet reread.
 
 Route content script reads through the service worker. The extension needs
 the `storage` permission and host access to GitHub and its raw-file domain.
@@ -96,15 +101,14 @@ as values of one file's owner facet.
 
 Apply nested `.gitattributes` from ancestor directories in order. Interpret
 only `group`, `linguist-language`, and `linguist-generated`. Assignments can
-set, unset, or reset a value, and later matching assignments win. If any
-repository rule sets a group or language, use repository rules for both group
-and format in place of all built-in rules for those facets. Use built-ins in
-the absence of such guidance. Use the extension for an unmatched format.
+set, unset, or reset a value, and later matching assignments win. Use only
+repository rules if any of them sets, unsets, or resets `group` or
+`linguist-language`. Otherwise apply the bundled rules first, then the
+repository rules. Use the extension for an unmatched format.
 
-A file is generated if its effective attributes or a built-in rule marks it
-generated, or GitHub has shown its precise “not rendered by default” notice
-beside Load Diff. A later attribute assignment can clear an earlier generated
-mark. A seen GitHub notice keeps the file generated even after the diff loads.
+A file is generated if the effective rules mark it generated or GitHub has
+shown “Some generated files are not rendered by default” beside Load Diff.
+Retain the notice after the diff loads.
 
 Support `*` and `?` within a segment, `**` across segments, and `**/` for
 optional ancestor directories. A CODEOWNERS pattern without a slash matches
@@ -114,20 +118,24 @@ Attribute patterns without a slash match names throughout their directory
 tree. Patterns with a slash are relative to the attributes file's directory.
 
 Keep the fallback values `No owner`, `No groups`, and `No extension` in the
-labels. Omit a facet when its only menu value is its fallback. Sort values by
-name, with fallbacks last and repository language labels before extensions.
+labels. Keep excluded values among the menu choices so the reviewer can clear
+them even when they are absent from the catalog. Omit a facet when its only
+menu value is its fallback. Sort values by name, with fallbacks last. In
+Formats, sort `linguist-language` labels, including bundled aliases, before
+extension labels.
 
 ## Filter and viewed projection
 
-Store selection as excluded values per facet. Use one predicate to hide a file
+Store selection as excluded values per facet. A file fails the label predicate
 when any facet has at least one value on that file and every one of those
 values is excluded. This gives OR within a facet and AND across facets. A
 file with two owners passes the owner filter while either remains included.
 
 Use one pure projection for tree and diff visibility, menu counts, and viewed
-indicators and actions. Keep GitHub's file order. For each menu row, project the
-total and visible counts from the full file set, and derive the markable count,
-viewed count, and action paths from that row's viewed scope.
+indicators and actions. Keep GitHub's file order. For each menu row, count all
+files with its label and count as visible only those that pass the label
+predicate. Derive the markable count, viewed count, and action paths from that
+row's viewed scope.
 
 - A menu category includes every markable file in the category, regardless of
   filters. Its badge still reads visible over total.
@@ -144,12 +152,13 @@ Clicking a filled circle unmarks all files in scope.
 ## Page and menu presentation
 
 Hide filtered tree rows, their diff regions, and empty folders with
-`data-diffseek-filtered-out` and CSS `display: none !important`. Keep
-unavailable rows and their ancestors visible. Keep reviewer collapses intact
-by leaving GitHub's collapse controls untouched. A filter click preserves
-the route and URL hash and issues no scroll command. Hiding panels can shift
-the browser's scroll offset. On teardown, remove the attribute even from
-detached nodes.
+`data-diffseek-filtered-out` and CSS `display: none !important`. Keep rows and
+their ancestors visible if the row is unavailable or has no unique loaded diff
+region, even when its labels fail the filter. Leave GitHub's collapse controls
+untouched so reviewer collapses stay intact. A filter click preserves the
+route and URL hash and issues no scroll command. Hiding panels can shift the
+browser's scroll offset. On teardown, remove the attribute even from detached
+nodes.
 
 Draw circles with CSS at the corners of GitHub's existing tree icon wrappers
 to preserve the React-owned structure. Delegate the viewed click within the
@@ -172,7 +181,7 @@ Use a check for inclusion, no mark for exclusion, and a dash for an
 extension-wide hidden default. Give the remembered rows a tooltip and
 accessible label with the current and next cycle step. Show the separate
 auto-view switch as pressed when enabled. Disable the generated row's
-controls while auto-view work is pending.
+controls only when auto-view work is ready to queue or in flight.
 
 In sections with multiple values, offer “only” to include one value. In
 sections with exclusions, offer “all” to include every value. Each shortcut
@@ -181,10 +190,11 @@ and keep focus on the corresponding control when the menu updates. Arrow
 keys move through enabled menu buttons. Home and End reach the first and last.
 
 Keep the menu's Reset filters space reserved when there are no review-scoped
-exclusions, with the control invisible and outside keyboard order. Use one
-persistent sibling for the bare reset icon outside the filter button's
-top-right corner. CSS shows it only when the menu is closed and review-scoped
-exclusions exist.
+exclusions, with the control invisible and outside keyboard order. Insert the
+bare reset icon as a persistent sibling in GitHub's wrapper when restoring a
+saved review or when the owned menu closes. Center it on the filter button's
+top-right corner, out of the toolbar's flow. CSS shows it while the file tree
+is present, review-scoped exclusions exist, and the trigger is closed.
 
 ## Native viewed commands and notifications
 
@@ -201,10 +211,13 @@ supplies one. Leave subsequent viewed changes to the reviewer.
 
 Announce short, generic messages for viewed actions and preference changes in
 a polite live region. Omit repository paths and counts. Show progress for a
-multi-file action and replace it with the result. Show only the result for a
-single-file action. Share one progress message across an auto-view run as
-files stream in. For partial or full failure, give a short retry prompt and
-leave the native controls to show which files remain unread.
+folder or category action, even for one file, and replace it with the result.
+Show only the result for an individual-file action. While auto-view is enabled,
+keep its progress notice until no batch is running and every known generated
+file is viewed or has been attempted. Start a new notice when a newly
+discovered file queues work after completion. For partial or full failure,
+give a short retry prompt and leave the native controls to show which files
+remain unread.
 
 Keep a finished message up for a minimum interval. After that interval, dismiss
 it on the reviewer's next click, key press, or wheel scroll. A newer message
@@ -212,8 +225,9 @@ replaces it. A click on the message itself dismisses it immediately.
 
 ## Reconciliation
 
-Handle viewed and collapse ARIA changes, menu changes, and tree replacement
-immediately. Coalesce streamed structural changes on an animation frame.
+Schedule reconciliation from events. Queue reviewer input, viewed and collapse
+ARIA changes, menu changes, and tree replacement for the next task. Coalesce
+streamed structural changes and metadata updates on the next animation frame.
 Ignore diff-body noise and DiffSeek's own writes. Defer mutation reconciliation
 during an auto-view batch until it ends.
 
