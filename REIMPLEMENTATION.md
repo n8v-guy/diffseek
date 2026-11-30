@@ -82,14 +82,20 @@ fails. If a pull read fails, keep the cached overlay, including deletions, over
 the available branch metadata.
 
 Use one authenticated GitHub code search to list default-branch
-`.gitattributes` and CODEOWNERS paths with blob IDs. Fetch only the chosen
-CODEOWNERS and attributes ancestral to observed paths. If the overlay deletes
-the chosen CODEOWNERS, choose the next known location and fetch its text from
-the base branch if needed. On a refreshed listing, drop absent paths and reuse
-texts with unchanged path and blob. A streamed path can require another known
-ancestor even with a fresh listing. Cache a signed-in empty search as an empty
-listing. Follow pagination. Reject a listing on sign-out, HTTP or search
-errors, non-JSON or malformed results, or a page count above ten.
+`.gitattributes` and CODEOWNERS paths with blob IDs. Send the request with
+credentials, `Accept: application/json`, and
+`X-Requested-With: XMLHttpRequest`. Read each page from
+`payload.blackbirdSearchRoute` in the JSON body. Accept a page only when that
+object has `logged_in` true, `errors` absent, null, or an empty array, and
+`results` as an array of entries with string `path` and `blob_sha` fields. A
+signed-in empty `results` array is a valid empty listing. Follow pagination
+from `page_count`. Reject a listing on sign-out, HTTP or search errors,
+non-JSON or malformed results, missing route data, or a page count above ten.
+Fetch only the chosen CODEOWNERS and attributes ancestral to observed paths.
+If the overlay deletes the chosen CODEOWNERS, choose the next known location
+and fetch its text from the base branch if needed. On a refreshed listing,
+drop absent paths and reuse texts with unchanged path and blob. A streamed
+path can require another known ancestor even with a fresh listing.
 
 Keep an existing listing if search fails. If search fails without a cached
 listing, probe the root attributes and all three CODEOWNERS locations together.
@@ -98,11 +104,19 @@ derives ownership from the base. Take the base from the first matching
 repository branch link in the pull header and the default branch from that
 repository's embedded page data. If either is missing, use the default branch.
 
-Key branch metadata by repository and base branch, and the overlay by pull
-number within that cache. Keep the branch listing fresh for seven days and the
-pull overlay for two. Accept cache versions 3 and 4. A version 3 overlay
-without a timestamp inherits the listing's time. Ignore the older per-pull
-cache and remove it after a successful cache write.
+Store branch metadata in extension local storage under
+`diffseek:metadata:owner/repo` for the default branch, or
+`diffseek:metadata:owner/repo@branch` for a non-default base, and keep each
+pull overlay in that same record, keyed by pull number. A stored record has
+`version`, a `files` map of path to `{ blob, text? }`, a listing
+`refreshedAt`, a `pulls` array of numbers, and an `overlays` map of pull
+number to `{ oid, refreshedAt?, files }`, where each overlay file text is a
+string or null for a deletion. Keep the branch listing fresh for seven days
+and the pull overlay for two. Reuse a still-fresh listing and overlay without
+searching or rereading raw files until they expire or the head changes.
+Accept cache versions 3 and 4. A version 3 overlay without a timestamp
+inherits the listing's time. Ignore the older per-pull key
+`diffseek:metadata:prs` and remove it after a successful cache write.
 
 Reuse a fresh overlay's head and files, including deletions. Check the head
 before filling a newly streamed metadata path. If unchanged, fetch only missing
@@ -202,12 +216,12 @@ attribute patterns and macro declarations.
 Use `Unmapped` as the owner fallback in labels and saved selections. Display it
 as `No owner`. The group and format fallbacks are `No groups` and
 `No extension`. When at least two mapped owner choices all share the same
-`@org/` prefix, omit that prefix from their display names only. Keep excluded
-values among the menu choices so the reviewer can clear them even when they are
-absent from the catalog. Omit a facet when its only menu value is its fallback.
-Sort values case-insensitively, breaking ties by exact spelling, with fallbacks
-last. In Formats, sort `linguist-language` labels, including bundled aliases,
-before extension labels.
+`@org/` prefix, omit that prefix from their display names only. In a shown
+facet, keep excluded values among the choices so the reviewer can clear them
+even when they are absent from the catalog. Omit a facet when its only menu
+value is its fallback. Sort values case-insensitively, breaking ties by exact
+spelling, with fallbacks last. In Formats, sort `linguist-language` labels,
+including bundled aliases, before extension labels.
 
 ## Filter and viewed projection
 
@@ -265,9 +279,11 @@ to disappear before hiding native rows. On teardown restore only the rows
 DiffSeek hid. Use GitHub's screen-height overlay as the sole scroll container.
 Match its light, dark, and automatic themes.
 
-Start the menu with Viewed files, even at zero. Show Generated files next when
-generated files exist, followed by Owners, Groups, Formats, and Change status
-in that order when they have values. Show `…` for counts until the first
+Start the menu with Viewed files, even at zero. Show Generated files next only
+when at least one generated file exists, even if Generated is excluded. Do not
+keep a zero-total Generated row merely because it is excluded. Follow with
+Owners, Groups, Formats, and Change status in that order when they have
+values. Show `…` for counts until the first
 metadata read finishes, including its immediate retry. Returning to the same
 review in the same document shows counts immediately once they have settled.
 When a row has a viewed action, its count badge and circle invoke the same
@@ -276,8 +292,9 @@ command. Otherwise show its count as plain text.
 Use a check for inclusion, no mark for exclusion, and a dash for an
 extension-wide hidden default. Give the remembered rows a tooltip and
 accessible label with the current and next cycle step. Show the separate
-auto-view switch as pressed when enabled. Disable the generated row's
-controls only when auto-view work is ready to queue or in flight.
+auto-view switch as pressed when enabled. Disable the Generated row's
+inclusion control, its count and circle actions, and the auto-view switch
+only when auto-view work is ready to queue or in flight.
 
 In sections with multiple values, offer “only” to include one value. In
 sections with exclusions, offer “all” to include every value. Each shortcut
@@ -357,11 +374,13 @@ structure still fits. Rebuild when its rows or controls change.
 ## Preference lifetimes
 
 With no saved defaults, hide viewed and generated files and auto-view generated
-files. Honor any saved record, including an empty one, and leave storage
-untouched on read. An unreadable preference store or a stored value that is not
-a record starts with no remembered settings. Ignore unsupported preference
-values. Read legacy generated hide-and-mark preferences as Always hide plus
-auto-view.
+files. Store defaults in extension local storage under
+`diffseek:filter-defaults` as a record of `hidden` and `viewed` string arrays.
+Honor any saved record, including an empty one, and leave storage untouched on
+read. An unreadable preference store or a stored value that is not a record
+starts with no remembered settings. Ignore unsupported preference values. Read
+a legacy record that stored generated mark-as-read beside always-hide as
+Always hide plus auto-view, without rewriting storage.
 
 The Viewed files and Generated files filter controls cycle from Show now to
 Hide now to Always hide and back to Show now. The fresh implicit always-hide
@@ -370,11 +389,12 @@ review. Always hide is an extension-wide default in local storage, as is the
 separate generated auto-view setting. Toggling auto-view leaves filter
 selection unchanged.
 
-Save the full exclusion selection in the tab's session storage, keyed by
-review. On reload or return, a saved selection takes precedence as a whole,
-even when empty. With no usable selection, start from the remembered defaults,
-as in a fresh tab. If session storage cannot be written, keep the selection in
-memory. Reset clears the selection and reapplies the current hidden defaults.
+Save the full exclusion selection in the tab's session storage under
+`diffseek:filters:` plus the review key. On reload or return, a saved
+selection takes precedence as a whole, even when empty. With no usable
+selection, start from the remembered defaults, as in a fresh tab. If session
+storage cannot be written, keep the selection in memory. Reset clears the
+selection and reapplies the current hidden defaults.
 
 ## Construction and verification
 
