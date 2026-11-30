@@ -13,7 +13,7 @@ import {
   type Rect,
   type Shot,
 } from './config.ts';
-import { frame, outBox, settleLayout, shoot } from './geometry.ts';
+import { frame, outBox, shoot } from './geometry.ts';
 import { paymentsRow, settleCounts } from './page.ts';
 
 export type SourceKey = 'generated' | 'payments' | 'tests' | 'typescript';
@@ -48,9 +48,10 @@ export async function sourcesSplit(page: Page): Promise<SourcesCapture> {
   await entry(attributes).locator(lineCell).first().waitFor({ timeout: 60_000 });
   await trimCompare(page);
   const ownersEntry = entry(owners);
-  await ownersEntry.evaluate((element) => element.scrollIntoView({ block: 'start' }));
-  await page.evaluate(() => window.scrollBy(0, -12));
-  await settleLayout(page);
+  await ownersEntry.evaluate((element) => {
+    element.scrollIntoView({ block: 'start', behavior: 'instant' });
+    window.scrollBy({ top: -12, behavior: 'instant' });
+  });
   const top = await ownersEntry.boundingBox();
   if (!top) throw new Error('CODEOWNERS is off screen');
   // A little smaller than the menu, so the longest source line clears the

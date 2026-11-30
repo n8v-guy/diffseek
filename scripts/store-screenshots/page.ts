@@ -1,10 +1,14 @@
-import type { Locator, Page } from '@playwright/test';
+import { errors, type Locator, type Page } from '@playwright/test';
 
 import { menuSelector, snackbarSelector, totalFiles } from './config.ts';
 
+export function filterButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Filter options' }).filter({ visible: true }).first();
+}
+
 export async function openMenu(page: Page): Promise<void> {
   if ((await page.locator(menuSelector).count()) > 0) return;
-  await page.getByRole('button', { name: 'Filter options' }).click();
+  await filterButton(page).click();
   await page.locator(menuSelector).waitFor({ timeout: 30_000 });
 }
 
@@ -14,31 +18,14 @@ export async function closeMenu(page: Page): Promise<void> {
   await page.locator(menuSelector).waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined);
 }
 
-/** Wait for a toast to come and go; return early when none comes. */
-export async function waitForToasts(page: Page): Promise<void> {
-  const snacks = page.locator(snackbarSelector);
-  const started = Date.now();
-  let saw = false;
-  while (Date.now() - started < 20_000) {
-    const count = await snacks.count();
-    if (count > 0) saw = true;
-    if (saw && count === 0) return;
-    if (!saw && Date.now() - started > 1_200) return;
-    await page.waitForTimeout(200);
-  }
-  throw new Error('DiffSeek toasts did not clear');
-}
-
-/** Wait until no snackbar has been up for two seconds. */
-export async function waitForQuiet(page: Page): Promise<void> {
-  const deadline = Date.now() + 90_000;
-  let quietSince = Date.now();
-  while (Date.now() < deadline) {
-    if ((await page.locator(snackbarSelector).count()) > 0) quietSince = Date.now();
-    else if (Date.now() - quietSince > 2_000) return;
-    await page.waitForTimeout(200);
-  }
-  throw new Error('DiffSeek toasts did not clear');
+/** Dismiss finished toasts without moving the pointer or closing the menu. */
+export async function waitForToasts(page: Page, timeout = 20_000): Promise<void> {
+  await page.waitForFunction((selector) => {
+    const toasts = [...document.querySelectorAll<HTMLElement>(selector)];
+    if (toasts.some((toast) => toast.dataset.diffseekSnackbarSettled !== 'true')) return false;
+    for (const toast of toasts) toast.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    return true;
+  }, snackbarSelector, { timeout });
 }
 
 export async function expectNoToast(page: Page): Promise<void> {
@@ -52,68 +39,61 @@ export async function restPointer(page: Page): Promise<void> {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
   });
-  await page.waitForTimeout(300);
+  await page.locator(`${menuSelector}:is(:hover, :focus-within)`).waitFor({ state: 'hidden' });
 }
 
-/** GitHub's own "N / 82 viewed" counter. */
-async function counter(page: Page, count: number): Promise<Locator> {
-  const source = new RegExp(`\\b${count}\\s*/\\s*${totalFiles}\\b`);
-  const matches = page.getByText(source);
-  const found = await matches.count();
-  for (let index = 0; index < found; index += 1) {
-    const item = matches.nth(index);
-    const text = await item.innerText().catch(() => '');
-    if (/viewed/i.test(text) && (await item.isVisible())) return item;
-  }
-  throw new Error(`Could not find ${count} / ${totalFiles} viewed`);
+/** GitHub's accessible text for the "N / 82 viewed" counter. */
+function counter(page: Page, count: number | string = '\\d+'): Locator {
+  return page.getByText(new RegExp(`^${count} of ${totalFiles} files viewed$`)).first();
+}
+
+export async function readCounter(page: Page): Promise<number> {
+  const text = await counter(page).innerText({ timeout: 20_000 });
+  return Number(text.trim().split(' ', 1)[0]);
 }
 
 export async function hasCounter(page: Page, count: number): Promise<boolean> {
-  const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
-    if (await counter(page, count).then(() => true, () => false)) return true;
-    await page.waitForTimeout(1_000);
+  try {
+    await expectCounter(page, count);
+    return true;
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) return false;
+    throw error;
   }
-  return false;
 }
 
 export async function expectCounter(page: Page, count: number): Promise<void> {
-  if (!(await hasCounter(page, count))) await counter(page, count);
+  await counter(page, count).waitFor({ state: 'attached', timeout: 20_000 });
 }
 
-/** GitHub streams the file list in; wait until the menu badges stop changing. */
+/** Wait for metadata and all streamed files to be counted in the menu. */
 export async function settleCounts(page: Page, viewed = 12): Promise<void> {
   await openMenu(page);
-  await page.locator('[data-filter-kind="generated"]').waitFor({ timeout: 60_000 });
-  let last = '';
-  let steady = 0;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline && steady < 6) {
-    const text = await page.evaluate(
-      (selector) => [...document.querySelectorAll(`${selector} .diffseek-menu-count`)].map((node) => node.textContent).join(' '),
-      menuSelector,
-    );
-    const complete = /\/46\b/.test(text) && new RegExp(`/${viewed}\\b`).test(text);
-    steady = text === last && complete ? steady + 1 : 0;
-    last = text;
-    await page.waitForTimeout(500);
-  }
-  if (steady < 6) throw new Error(`Menu counts never settled: ${last}`);
+  await facetToggle(page, 'generated').waitFor({ timeout: 60_000 });
+  await page.waitForFunction(({ selector, files, expectedViewed }) => {
+    const rows = document.querySelectorAll(`${selector} .diffseek-menu-row`);
+    const totals = new Map<string, number>();
+    for (const row of rows) {
+      const kind = row.querySelector<HTMLElement>('[data-filter-kind]')?.dataset.filterKind;
+      const count = row.querySelector('.diffseek-menu-count')?.textContent;
+      if (!kind || !count || !/^\d+\/\d+$/.test(count)) return false;
+      totals.set(kind, (totals.get(kind) ?? 0) + Number(count.split('/')[1]));
+    }
+    return totals.get('statuses') === files && totals.get('generated') === 46 &&
+      totals.get('viewed') === expectedViewed;
+  }, { selector: menuSelector, files: totalFiles, expectedViewed: viewed }, { timeout: 90_000 });
 }
 
 export async function showAllSections(page: Page): Promise<void> {
   await openMenu(page);
-  const all = `${menuSelector} [data-filter-all]`;
-  const count = await page.locator(all).count();
-  for (let index = 0; index < count; index += 1) {
-    await openMenu(page);
-    await page.evaluate(({ selector, at }) => {
-      const actions = document.querySelectorAll<HTMLElement>(selector);
-      actions[at]?.click();
-    }, { selector: all, at: index });
-    await page.waitForTimeout(400);
+  const all = page.locator(`${menuSelector} [data-filter-all]`);
+  const names = await all.evaluateAll((actions) => actions.map((action) => action.getAttribute('aria-label')));
+  for (const name of names) {
+    if (!name) continue;
+    const action = all.and(page.getByRole('button', { name, exact: true }));
+    await action.dispatchEvent('click');
+    await action.waitFor({ state: 'detached' });
   }
-  await waitForToasts(page);
 }
 
 export async function showFacet(page: Page, kind: string): Promise<void> {
@@ -151,14 +131,4 @@ export async function paymentsRow(page: Page): Promise<Locator> {
 export function filesTab(page: Page): Locator {
   const anchored = page.locator('#prs-files-anchor-tab');
   return anchored.or(page.getByRole('link', { name: /Files changed/ })).first();
-}
-
-/** Hover only: the shots carry no drawn cursor, hover state shows the target. */
-export async function cursorOn(page: Page, locator: Locator): Promise<void> {
-  const point = await locator.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  });
-  await page.mouse.move(point.x, point.y);
-  await page.waitForTimeout(200);
 }
