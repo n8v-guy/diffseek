@@ -35,11 +35,13 @@ state on stop. Cached metadata and saved preferences have their own lifetimes.
 
 Read each file's path, status, and diff anchor from the tree in GitHub's order.
 Join the row to a diff region only when the anchor identifies exactly one
-loaded region. Use the same join for renames. Read viewed and collapse
-capabilities, GitHub's owner tooltip, and its generated notice from the joined
-region. Keep the file in the catalog without native capabilities while its
-diff is missing, still loading, or has duplicate loaded regions. Malformed or
-incomplete rows stay visible and native.
+region after excluding regions whose ARIA label starts with `Loading `.
+Use the same join for renames. Read viewed and collapse capabilities, GitHub's
+owner tooltip, and its generated notice from the joined region. A uniquely
+matched generated Load Diff placeholder can be classified and filtered before
+its diff body loads, and its native Viewed control works if present. Keep the
+file in the catalog without native capabilities when there is no unique match.
+Malformed or incomplete rows stay visible and native.
 
 Keep GitHub selectors in the page adapter. Return normalized facts and
 functions that re-find the current row, region, and Viewed button, since
@@ -57,14 +59,17 @@ alone leaves classification intact.
 Use cached or bundled metadata for the first paint and update labels as reads
 finish. Overlay the pull's changed metadata files on the branch copy. Each
 changed file replaces its branch counterpart in full, and a deletion removes
-it. Read only changed metadata paths from the pull's resolved head.
+it. Read only changed metadata paths from the pull's resolved head, even if
+the branch read fails. A failed pull read leaves the branch result in use.
 
 Use one authenticated GitHub code search to list default-branch
 `.gitattributes` and CODEOWNERS paths with blob IDs. Fetch only the chosen
-CODEOWNERS and attributes ancestral to observed paths. Cache texts by path and
-blob. A streamed path can require another known ancestor even with a fresh
-listing. Cache a signed-in empty search as an empty listing. Treat sign-out,
-HTTP errors, malformed JSON, search errors, and excess pages as failures.
+CODEOWNERS and attributes ancestral to observed paths. If the overlay deletes
+the chosen CODEOWNERS, choose the next known location and fetch its text from
+the base branch if needed. Cache texts by path and blob. A streamed path can
+require another known ancestor even with a fresh listing. Cache a signed-in
+empty search as an empty listing. Treat sign-out, HTTP errors, malformed JSON,
+search errors, and excess pages as failures.
 
 Keep the existing listing on failure. With no cached listing, probe the root
 attributes and all three CODEOWNERS locations together. Use those four probes
@@ -74,12 +79,14 @@ the base. The probes cover only those locations.
 Key branch metadata by repository and base branch, and the overlay by pull
 number within that cache. Keep the branch listing fresh for seven days and the
 pull overlay for two. Reuse a fresh overlay's head and files, including
-deletions. Check the head when a new metadata diff path arrives and keep the
-overlay's original timestamp if the head is unchanged. Serve a due copy
-immediately and reread it after three seconds without a native page change.
-Another quiet reread requires a native page change. On failure, keep the
-previous text and timestamp. Retry a failed lookup once, then wait for the
-next quiet reread.
+deletions. Check the head before filling a newly streamed metadata path. If
+unchanged, fetch only missing paths and keep the original timestamp. At a new
+head, read all current diff metadata paths. Serve a due copy immediately and
+reread it after three seconds without a native page change. A successful quiet
+reread renews a due overlay's timestamp. Reuse cached bodies if the head is
+unchanged. Another quiet reread requires a native page change. On failure,
+keep the previous text and timestamp. Retry a failed lookup once, then wait
+for the next quiet reread.
 
 Route content script reads through the service worker. The extension needs
 the `storage` permission and host access to GitHub and its raw-file domain.
@@ -106,16 +113,47 @@ repository rules if any of them sets, unsets, or resets `group` or
 `linguist-language`. Otherwise apply the bundled rules first, then the
 repository rules. Use the extension for an unmatched format.
 
-A file is generated if the effective rules mark it generated or GitHub has
-shown “Some generated files are not rendered by default” beside Load Diff.
-Retain the notice after the diff loads.
+Bundled basename patterns and directory names match at any depth. Directory
+rules apply to descendants. Patterns shown with a slash start at the root.
+Apply the group rules in the order below.
 
-Support `*` and `?` within a segment, `**` across segments, and `**/` for
-optional ancestor directories. A CODEOWNERS pattern without a slash matches
-a name at any depth. A leading slash anchors it to the root and a trailing
-slash includes descendants. Ignore CODEOWNERS negation and character classes.
+- Format aliases use filename suffixes. TypeScript covers `.ts` and `.tsx`,
+  JavaScript `.js`, `.jsx`, `.mjs`, and `.cjs`, C/C++ `.c`, `.cc`, `.cpp`,
+  `.h`, and `.hpp`, Kotlin `.kt` and `.kts`, and CSS `.css` and `.scss`.
+- Docs covers `docs/**`, `*.md`, and `*.mdx`.
+- Config covers `config` directories, `.github/**`, and basenames matching
+  `*.config.*`, `tsconfig*.json`, `.eslintrc.*`, `package.json`,
+  `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, `pom.xml`,
+  `*.gradle`, `*.gradle.kts`, `composer.json`, `Gemfile`, `pubspec.yaml`,
+  `*.csproj`, `*.sln`, `CMakeLists.txt`, or `Makefile`.
+- Tests covers `test`, `tests`, `spec`, `__tests__`, `e2e`, `androidTest`, and
+  `*Tests` directories, and basenames matching `*.test.*`, `*.spec.*`,
+  `*.e2e.*`, `*_test.go`, `test_*.py`, or `*_test.py`.
+- Snapshots clear the group and are generated. They match `*.snap` or are in
+  `__snapshots__` directories.
+- Generated also covers `node_modules`, `vendor`, `dist`, `coverage`,
+  `generated`, `__generated__`, `target`, `third_party`, and `.next` directories,
+  and basenames matching `*.min.js`, `*.min.css`, `package-lock.json`,
+  `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `composer.lock`, `Gemfile.lock`,
+  `Cargo.lock`, `go.sum`, `pubspec.lock`, `*.g.dart`, or `*.freezed.dart`.
+
+A file is generated if the effective rules mark it generated or GitHub has
+shown its generated notice. Identify it by the GitHub help link about
+customizing how changed files appear on GitHub. The link's parent is outside
+the diff header and sits beside the native Load Diff button. Its trimmed text
+starts with “Some generated files are not rendered by default”. Retain the
+notice after the diff loads.
+
+Match paths case-sensitively. Support `*` and `?` within a segment, `**` across
+segments, and `**/` for optional ancestor directories. A CODEOWNERS pattern
+without a slash matches a name at any depth. A leading or internal slash
+anchors it to the root. A trailing slash includes descendants, as does a
+pattern with an internal slash and a literal final segment. Ignore CODEOWNERS
+negation and character classes.
 Attribute patterns without a slash match names throughout their directory
 tree. Patterns with a slash are relative to the attributes file's directory.
+Preserve spaces in patterns and values when double-quoted or backslash-escaped.
+Skip negated attribute patterns and macro declarations.
 
 Keep the fallback values `No owner`, `No groups`, and `No extension` in the
 labels. Keep excluded values among the menu choices so the reviewer can clear
@@ -153,12 +191,14 @@ Clicking a filled circle unmarks all files in scope.
 
 Hide filtered tree rows, their diff regions, and empty folders with
 `data-diffseek-filtered-out` and CSS `display: none !important`. Keep rows and
-their ancestors visible if the row is unavailable or has no unique loaded diff
-region, even when its labels fail the filter. Leave GitHub's collapse controls
-untouched so reviewer collapses stay intact. A filter click preserves the
-route and URL hash and issues no scroll command. Hiding panels can shift the
-browser's scroll offset. On teardown, remove the attribute even from detached
-nodes.
+their ancestors visible if the row is unavailable or has no unique eligible
+diff region, even when its labels fail the filter. Leave GitHub's collapse
+controls untouched so reviewer collapses stay intact. A filter click preserves
+the route and URL hash and issues no scroll command. Hiding panels can shift
+the browser's scroll offset. If the file tree disappears, restore native
+presentation so filtered diff panels become reachable. Show an unavailable
+status if exclusions are active. On teardown, remove the attribute even from
+detached nodes.
 
 Draw circles with CSS at the corners of GitHub's existing tree icon wrappers
 to preserve the React-owned structure. Delegate the viewed click within the
@@ -205,19 +245,21 @@ guard for an ignored click. A reviewer's native click invalidates queued
 commands for that file. Stop the queue with the session. Report a failed
 action and leave any retry to the reviewer.
 
-After metadata settles, auto-view uses the same queue once per generated file.
-A generated file without a loaded Viewed button stays pending until GitHub
-supplies one. Leave subsequent viewed changes to the reviewer.
+After metadata settles, auto-view attempts to mark each unread generated file
+once per enable period using the same queue. Turning auto-view off clears
+attempts, so turning it back on can mark a previously attempted file that is
+now unread. An unattempted unread file stays pending until its native Viewed
+control appears.
 
 Announce short, generic messages for viewed actions and preference changes in
 a polite live region. Omit repository paths and counts. Show progress for a
 folder or category action, even for one file, and replace it with the result.
 Show only the result for an individual-file action. While auto-view is enabled,
-keep its progress notice until no batch is running and every known generated
-file is viewed or has been attempted. Start a new notice when a newly
-discovered file queues work after completion. For partial or full failure,
-give a short retry prompt and leave the native controls to show which files
-remain unread.
+keep an existing progress notice until metadata has settled, no batch is
+running, and every known generated file is viewed or has been attempted.
+Start a new notice when a newly discovered file queues work after completion.
+For partial or full failure, give a short retry prompt and leave the native
+controls to show which files remain unread.
 
 Keep a finished message up for a minimum interval. After that interval, dismiss
 it on the reviewer's next click, key press, or wheel scroll. A newer message
