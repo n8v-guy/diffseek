@@ -13,13 +13,30 @@ import {
   waitForToasts,
 } from './page.ts';
 import { openReview, withPage } from './session.ts';
-import { collectFileIds, collectFileStates, setFileViewed, waitForFileReviewWrites } from './tree.ts';
+import { clickAndWaitForFileReviewWrites, collectFileIds, collectFileStates, setFileViewed } from './tree.ts';
 
 const viewedCategory = '[data-viewed-facet="viewed"][data-viewed-value="true"]';
 
 /** Puts the demo PR back to exactly the baseline files viewed. */
-export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
+export async function restoreBaseline(page: Page): Promise<void> {
   if (page.isClosed()) return;
+  for (let attempt = 1; ; attempt += 1) {
+    let failure: unknown;
+    try {
+      await applyBaseline(page);
+    } catch (error) {
+      failure = error;
+    }
+    // Read the persisted state before retrying or reporting success.
+    await openReview(page);
+    if (failure === undefined && await hasCounter(page, baseline.length)) break;
+    if (attempt === 3) throw new Error('Could not restore the baseline after 3 tries', { cause: failure });
+    console.log('Baseline restore failed, retrying.', failure ?? 'Viewed count did not stick.');
+  }
+  console.log(`Baseline restored: ${baseline.length}/${totalFiles} viewed.`);
+}
+
+async function applyBaseline(page: Page): Promise<void> {
   await openMenu(page).catch(() => undefined);
   const pill = page.locator('[data-diffseek-always-read]');
   if ((await pill.count()) > 0 && (await pill.getAttribute('aria-pressed')) === 'true') {
@@ -35,11 +52,9 @@ export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
   if (viewed > 0) {
     const count = page.locator(`[data-diffseek-menu-count-action]${viewedCategory}`);
     await expect(count).toHaveText(new RegExp(`/${viewed}$`), { timeout: 20_000 });
-    await Promise.all([
-      waitForFileReviewWrites(page, 'DELETE', viewed, 20_000),
-      page.locator(`[data-diffseek-menu-viewed-action]${viewedCategory}[aria-label="Unmark all"]`).click(),
-    ]);
-    await waitForToasts(page);
+    const unmark = page.locator(`[data-diffseek-menu-viewed-action]${viewedCategory}[aria-label="Unmark all"]`);
+    await clickAndWaitForFileReviewWrites(page, () => unmark.click(), 'DELETE', viewed, 20_000)
+      .finally(() => waitForToasts(page));
     await expectCounter(page, 0);
   }
   await closeMenu(page);
@@ -48,20 +63,14 @@ export async function restoreBaseline(page: Page, attempt = 1): Promise<void> {
   if (missing.length > 0) {
     throw new Error(`Baseline files not in the tree: ${missing.join(', ')}`);
   }
-  for (const id of baseline) {
-    await setFileViewed(page, id, true);
+  try {
+    for (const id of baseline) {
+      await setFileViewed(page, id, true);
+    }
+  } finally {
+    await waitForToasts(page);
   }
-  await waitForToasts(page);
   await expectCounter(page, baseline.length);
-  // Reload to prove the confirmed writes stuck before the browser closes.
-  await openReview(page);
-  if (!(await hasCounter(page, baseline.length))) {
-    if (attempt >= 3) throw new Error('Baseline did not stick after 3 tries');
-    console.log('Baseline did not stick, restoring again.');
-    await restoreBaseline(page, attempt + 1);
-    return;
-  }
-  console.log(`Baseline restored: ${baseline.length}/${totalFiles} viewed.`);
 }
 
 /** Fails unless exactly the baseline files are viewed, file by file. */
@@ -69,6 +78,8 @@ async function verifyBaseline(page: Page): Promise<void> {
   await openReview(page);
   // The circles follow GitHub's streamed file list; wait for complete counts.
   await settleCounts(page, baseline.length);
+  await showFacet(page, 'viewed');
+  await showFacet(page, 'generated');
   await closeMenu(page);
   const states = await collectFileStates(page);
   const viewed = [...states].filter(([, pressed]) => pressed === 'true').map(([id]) => id);

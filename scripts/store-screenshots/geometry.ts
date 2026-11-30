@@ -10,6 +10,7 @@ import {
   type Rect,
   type Shot,
 } from './config.ts';
+import { filterButton } from './page.ts';
 
 /** Width and height from a PNG's IHDR chunk. */
 export function pngSize(buffer: Buffer): { width: number; height: number } {
@@ -25,29 +26,70 @@ function viewportOf(page: Page): { width: number; height: number } {
  * not after a scroll. Nudge it into place before anything is measured.
  */
 export async function settleLayout(page: Page): Promise<void> {
-  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
-  await layoutProbe(page, true);
+  const button = filterButton(page);
+  const scroll = await page.evaluate(() => {
+    const position = { x: scrollX, y: scrollY };
+    window.dispatchEvent(new Event('resize'));
+    return position;
+  });
+  await waitForMenuAnchor(button, scroll);
   await page.screenshot({ type: 'png' });
-  await layoutProbe(page, true);
+  await waitForMenuAnchor(button, scroll);
 }
 
-function layoutProbe(page: Page, waitForStability = false): Promise<string> {
-  return page.evaluate(async ({ selector, stable }) => {
-    const measure = () => {
-      const menu = document.querySelector(selector)?.getBoundingClientRect();
-      return [scrollX, scrollY, Math.round(menu?.x ?? -1), Math.round(menu?.y ?? -1)].join(',');
+function waitForMenuAnchor(button: Locator, position: { x: number; y: number }): Promise<void> {
+  return button.evaluate(async (trigger, { scroll, selector }) => {
+    const signal = AbortSignal.timeout(5_000);
+    const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+    const check = () => {
+      if (scrollX !== scroll.x || scrollY !== scroll.y) return;
+      const menu = document.querySelector(selector);
+      if (!menu) return;
+      const overlay = menu.closest('[data-component="AnchoredOverlay"]') ?? menu;
+      if (!overlay.checkVisibility() || !trigger.checkVisibility()) return;
+      const box = overlay.getBoundingClientRect();
+      const anchor = trigger.getBoundingClientRect();
+
+      // Primer can flip the overlay or inset it to fit inside the viewport.
+      const gap = 4;
+      const inset = 8;
+      const near = (actual: number, expected: number) => Math.abs(actual - expected) <= 1;
+      const rightmost = innerWidth - box.width;
+      const lowest = innerHeight - box.height;
+      const alignedX = near(box.left, Math.min(anchor.left, rightmost)) ||
+        near(box.right, Math.max(anchor.right, box.width)) ||
+        (anchor.left + box.width > innerWidth && near(box.left, rightmost - inset)) ||
+        (anchor.right < box.width && near(box.left, inset));
+      const alignedY = near(box.top, anchor.bottom + gap) || near(box.bottom, anchor.top - gap) ||
+        (anchor.bottom + gap > lowest && near(box.top, Math.max(0, lowest - inset)));
+      const beside = (near(box.left, anchor.right + gap) || near(box.right, anchor.left - gap)) &&
+        near(box.top, Math.max(0, Math.min(anchor.top, lowest - inset)));
+      if ((alignedX && alignedY) || beside) resolve(undefined);
     };
-    if (!stable) return measure();
-    const deadline = performance.now() + 5_000;
-    let before: string | undefined;
-    do {
-      await new Promise(requestAnimationFrame);
-      const after = measure();
-      if (before === after) return after;
-      before = after;
-    } while (performance.now() < deadline);
-    throw new Error(`Layout did not settle: ${before}`);
-  }, { selector: menuSelector, stable: waitForStability });
+    const observer = new MutationObserver(check);
+    observer.observe(document, { subtree: true, childList: true, attributes: true });
+    const events = new AbortController();
+    window.addEventListener('scroll', check, { signal: events.signal });
+    window.addEventListener('transitionend', check, { signal: events.signal });
+    window.addEventListener('animationend', check, { signal: events.signal });
+    const onTimeout = () => reject(new Error(`Filter menu did not re-anchor at scroll ${scroll.x}, ${scroll.y}`));
+    signal.addEventListener('abort', onTimeout, { once: true });
+    try {
+      check();
+      await promise;
+    } finally {
+      observer.disconnect();
+      events.abort();
+      signal.removeEventListener('abort', onTimeout);
+    }
+  }, { scroll: position, selector: menuSelector });
+}
+
+function layoutProbe(page: Page): Promise<string> {
+  return page.evaluate((selector) => {
+    const menu = document.querySelector(selector)?.getBoundingClientRect();
+    return [scrollX, scrollY, Math.round(menu?.x ?? -1), Math.round(menu?.y ?? -1)].join(',');
+  }, menuSelector);
 }
 
 /**
@@ -125,7 +167,7 @@ export async function frame(
 ): Promise<Clip> {
   const [first] = locators;
   if (!first) throw new Error('A frame needs a subject');
-  await first.evaluate((element) => element.scrollIntoView({ block: 'start', inline: 'nearest' }));
+  await first.evaluate((element) => element.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' }));
   for (const locator of locators) await locator.scrollIntoViewIfNeeded();
   await settleLayout(page);
   const boxes: Rect[] = [];

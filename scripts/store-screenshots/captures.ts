@@ -23,6 +23,7 @@ import {
   expectCounter,
   expectNoToast,
   facetToggle,
+  filterButton,
   filesTab,
   openMenu,
   paymentsRow,
@@ -49,7 +50,7 @@ export type ViewedBadgesCapture = { shot: Shot; boxes: Record<'folder' | 'circle
 
 /** Framed like shot 3: the full width at a lower zoom, from the tab bar down. */
 async function tabBarClip(page: Page): Promise<Clip> {
-  await filesTab(page).evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await filesTab(page).evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await settleLayout(page);
   return fullWidthClip(page, 1.2, outHeight);
 }
@@ -111,9 +112,8 @@ export async function onlySplit(page: Page): Promise<OnlySplitCapture> {
   const row = await paymentsRow(page);
   const only = row.locator('.diffseek-menu-only');
   const menu = page.locator(menuSelector);
-  const button = page.getByRole('button', { name: 'Filter options' }).filter({ visible: true }).first();
   // Frame from the filter button down, so GitHub's "N / 82 viewed" stays out.
-  const subjects = [button, menu.locator('[data-filter-kind="generated"]'), webRow(page)];
+  const subjects = [filterButton(page), menu.locator('[data-filter-kind="generated"]'), webRow(page)];
   const beforeClip = await frame(page, subjects, clipWidth, clipHeight, 4);
   await row.hover();
   await only.hover();

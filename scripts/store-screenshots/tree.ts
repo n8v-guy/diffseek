@@ -1,6 +1,6 @@
-import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
+import { expect, type ElementHandle, type Locator, type Page, type Request } from '@playwright/test';
 
-import { treeItemSelector, viewedActionSelector } from './config.ts';
+import { totalFiles, treeItemSelector, viewedActionSelector } from './config.ts';
 
 export function treeRow(page: Page, id: string): Locator {
   return page.locator(`${treeItemSelector}[id="${id}"]`);
@@ -42,42 +42,57 @@ export async function collectFileIds(page: Page): Promise<string[]> {
 }
 
 /** Each file row's viewed circle state, keyed by path. */
-export async function collectFileStates(page: Page): Promise<Map<string, string | null>> {
+export async function collectFileStates(page: Page): Promise<Map<string, string>> {
   await expandAll(page);
-  const seen = new Map<string, string | null>();
-  for (let step = 0; step < 40; step += 1) {
-    const rows = await page.evaluate(
-      ({ item, action }) =>
-        [...document.querySelectorAll(`${item}[id]`)].flatMap((node): Array<[string, string | null]> => {
-          if (node.hasAttribute('aria-expanded')) return [];
-          const own = [...node.querySelectorAll(action)].find((child) => child.closest(item) === node);
-          return [[node.id, own?.getAttribute('aria-pressed') ?? null]];
-        }),
-      { item: treeItemSelector, action: viewedActionSelector },
-    );
+  const seen = new Map<string, string>();
+  while (seen.size < totalFiles) {
+    const rows = await readTreeWindow(page, [...seen.keys()]);
     for (const [id, pressed] of rows) seen.set(id, pressed);
-    if (!(await scrollTree(page))) break;
   }
   return seen;
 }
 
-function scrollTree(page: Page): Promise<boolean> {
-  return page.evaluate(async () => {
-    const tree = document.querySelector('[role="tree"]');
-    let node = tree?.parentElement ?? null;
-    while (node && node.scrollHeight <= node.clientHeight + 4) node = node.parentElement;
-    if (!node) return false;
-    const before = node.scrollTop;
-    node.scrollTop = before + Math.max(240, node.clientHeight * 0.8);
-    if (node.scrollTop === before) return false;
-    const target = node === document.scrollingElement ? document : node;
+function readTreeWindow(page: Page, paths: string[]): Promise<Array<[string, string]>> {
+  return page.evaluate(async ({ item, action, seen, total }) => {
+    const files = () => [...document.querySelectorAll(`[role="tree"] ${item}[id]:not([aria-expanded])`)];
+    let scroller = document.querySelector('[role="tree"]')?.parentElement ?? null;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 4) scroller = scroller.parentElement;
+    if (scroller && seen.length > 0) {
+      // Move past any already-rendered overscan while keeping a viewport overlap.
+      const last = files().filter((row) => row.getClientRects().length > 0).at(-1);
+      const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+      const rendered = (last?.getBoundingClientRect().bottom ?? top) - top;
+      const height = scroller.clientHeight;
+      scroller.scrollBy({ top: Math.max(height * 0.8, rendered - height * 0.5), behavior: 'instant' });
+    }
+    const previous = new Set(seen);
     const signal = AbortSignal.timeout(5_000);
-    await new Promise<void>((resolve, reject) => {
-      target.addEventListener('scrollend', () => resolve(), { once: true, signal });
-      signal.addEventListener('abort', () => reject(new Error('Tree did not finish scrolling')), { once: true });
-    });
-    return true;
-  });
+    const { promise, resolve, reject } = Promise.withResolvers<Array<[string, string]>>();
+    const check = () => {
+      const rows: Array<[string, string]> = [];
+      for (const row of files()) {
+        const own = [...row.querySelectorAll(action)].find((child) => child.closest(item) === row);
+        const pressed = own?.getAttribute('aria-pressed');
+        if (pressed !== 'true' && pressed !== 'false') return;
+        rows.push([row.id, pressed]);
+      }
+      const count = new Set([...previous, ...rows.map(([id]) => id)]).size;
+      const atEnd = !scroller || scroller.scrollHeight <= scroller.scrollTop + scroller.clientHeight + 1;
+      if (count >= total || (!atEnd && count > previous.size)) resolve(rows);
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['aria-expanded', 'aria-pressed', 'data-diffseek-viewed-action'] });
+    const onTimeout = () => reject(new Error(`Tree did not render the next files after ${seen.length}/${total}`));
+    signal.addEventListener('abort', onTimeout, { once: true });
+    try {
+      check();
+      return await promise;
+    } finally {
+      observer.disconnect();
+      signal.removeEventListener('abort', onTimeout);
+    }
+  }, { item: treeItemSelector, action: viewedActionSelector, seen: paths, total: totalFiles });
 }
 
 /** The row's own viewed circle, not one from a nested row. */
@@ -95,21 +110,33 @@ export async function ownAction(row: Locator): Promise<ElementHandle<HTMLElement
 }
 
 /** GitHub updates the viewed state before its file review write finishes. */
-export async function waitForFileReviewWrites(
-  page: Page, method: 'POST' | 'DELETE', count: number, timeout: number,
+export async function clickAndWaitForFileReviewWrites(
+  page: Page, click: () => Promise<void>, method: 'POST' | 'DELETE', count: number, timeout: number,
 ): Promise<void> {
   const { origin, pathname } = new URL(page.url());
   const url = `${origin}${pathname.replace(/\/changes\/?$/, '/file_review')}`;
-  await page.waitForEvent('requestfinished', {
-    timeout,
-    predicate: (request) => {
-      if (request.method() !== method || request.url() !== url) return false;
-      const response = request.existingResponse();
-      if (!response?.ok()) throw new Error(`${method} ${url} failed: ${response?.status() ?? 'no response'}`);
-      count -= 1;
-      return count === 0;
-    },
-  });
+  const signal = AbortSignal.timeout(timeout);
+  const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+  let failure: Error | undefined;
+  const complete = (request: Request) => {
+    if (count === 0 || request.method() !== method || request.url() !== url) return;
+    const response = request.existingResponse();
+    const problem = request.failure()?.errorText ?? (response?.ok() ? null : response?.status() ?? 'no response');
+    if (problem !== null) failure ??= new Error(`${method} ${url} failed: ${problem}`);
+    count -= 1;
+    if (count === 0) resolve(undefined);
+  };
+  const onTimeout = () => reject(new Error(`${method} ${url} has ${count} unfinished writes`, { cause: failure }));
+  signal.addEventListener('abort', onTimeout, { once: true });
+  page.on('requestfinished', complete);
+  page.on('requestfailed', complete);
+  const [writes, clicked] = await Promise.allSettled([promise, click()]);
+  page.off('requestfinished', complete);
+  page.off('requestfailed', complete);
+  signal.removeEventListener('abort', onTimeout);
+  if (clicked.status === 'rejected') throw clicked.reason;
+  if (writes.status === 'rejected') throw writes.reason;
+  if (failure) throw failure;
 }
 
 export async function setFileViewed(page: Page, id: string, viewed: boolean): Promise<void> {
@@ -121,10 +148,7 @@ export async function setFileViewed(page: Page, id: string, viewed: boolean): Pr
   const action = await ownAction(row);
   const pressed = await action.getAttribute('aria-pressed');
   if ((pressed === 'true') === viewed) return;
-  await Promise.all([
-    waitForFileReviewWrites(page, viewed ? 'POST' : 'DELETE', 1, 8_000),
-    action.click(),
-  ]);
+  await clickAndWaitForFileReviewWrites(page, () => action.click(), viewed ? 'POST' : 'DELETE', 1, 8_000);
   await page.waitForFunction(({ path, next, item, selector }) => {
     const node = document.getElementById(path);
     const anchor = [...(node?.querySelectorAll(selector) ?? [])].find((child) => child.closest(item) === node);

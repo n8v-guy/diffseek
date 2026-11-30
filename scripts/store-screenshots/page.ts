@@ -2,9 +2,13 @@ import { errors, type Locator, type Page } from '@playwright/test';
 
 import { menuSelector, snackbarSelector, totalFiles } from './config.ts';
 
+export function filterButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Filter options' }).filter({ visible: true }).first();
+}
+
 export async function openMenu(page: Page): Promise<void> {
   if ((await page.locator(menuSelector).count()) > 0) return;
-  await page.getByRole('button', { name: 'Filter options' }).click();
+  await filterButton(page).click();
   await page.locator(menuSelector).waitFor({ timeout: 30_000 });
 }
 
