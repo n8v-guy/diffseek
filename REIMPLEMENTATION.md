@@ -41,11 +41,15 @@ from its own link. A folder cannot inherit a child's link. Join the row to a
 diff region only when the anchor identifies exactly one region after excluding
 regions whose ARIA label starts with `Loading `. Use the same join for renames.
 Read viewed and collapse capabilities, GitHub's owner tooltip, and its
-generated notice from the joined region.
+generated notice from the joined region. Find the Viewed and collapse
+controls inside that region's file-header wrapper marked
+`data-diff-header-wrapper="true"`.
 
-Accept a diff-header Viewed button
-only when its direct or referenced accessible name is `Viewed` with
-`aria-pressed="true"` or `Not Viewed` with `aria-pressed="false"`. A uniquely
+Accept a Viewed button in that wrapper only when its direct or referenced
+accessible name is `Viewed` with `aria-pressed="true"` or `Not Viewed` with
+`aria-pressed="false"`. Accept a collapse control there when its accessible
+name is `Collapse file` or `Expand file`, or when it contains
+`octicon-chevron-down` (collapse) or `octicon-chevron-right` (expand). A uniquely
 matched generated Load Diff placeholder can be classified and filtered before
 its diff body loads, and its native Viewed control works if present. Keep the
 file in the catalog without native capabilities when there is no unique match.
@@ -129,7 +133,8 @@ seconds.
 
 Compose independent label sources for owner, group, format, generated, and
 change status. Add `viewed=true` for a viewed file. Read change status from the
-tree's added, removed, moved, or diff icon as added, deleted, renamed, or
+tree item's icon class: `octicon-file-added`, `octicon-file-removed`,
+`octicon-file-moved`, or `octicon-file-diff` as added, deleted, renamed, or
 modified, respectively. Count each distinct facet/value pair once per file.
 
 Use the first available CODEOWNERS file in order of precedence.
