@@ -10,7 +10,7 @@ async function request({kind, repo, pull, ref, path}) {
   if (!segments(repo) || repo.split('/').length !== 2) throw Error('Invalid repository')
   const encoded = s => s.split('/').map(encodeURIComponent).join('/')
   if (kind === 'raw' && segments(ref) && segments(path))
-    return read('https://raw.githubusercontent.com/'+encoded(repo)+'/'+encodeURIComponent(ref)+'/'+encoded(path), false, true)
+    return read('https://github.com/'+encoded(repo)+'/raw/'+encodeURIComponent(ref)+'/'+encoded(path), false, true)
   if (kind === 'head' && Number.isSafeInteger(pull) && pull > 0) {
     const html = await read('https://github.com/'+encoded(repo)+'/pull/'+pull+'/commits')
     const oid = html.match(/\b[a-f0-9]{40}\b/g)?.at(-1)
@@ -33,7 +33,7 @@ async function request({kind, repo, pull, ref, path}) {
   }
   throw Error('Invalid request')
 }
-chrome.runtime.onMessage.addListener((message, sender, reply) => {
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   request(message).then(value=>reply({value}),()=>reply({error:true}))
   return true
 })

@@ -72,6 +72,12 @@ jobs:
         env:
           DIFFSEEK_GITHUB_STORAGE_STATE: ${{ runner.temp }}/github-storage.json
         run: pnpm test:e2e:live
+      - name: Run lean package live smoke
+        env:
+          DIFFSEEK_GITHUB_STORAGE_STATE: ${{ runner.temp }}/github-storage.json
+        run: |
+          node lean/package.mjs chrome
+          node lean/test/browser.mjs --live
       - name: Upload live performance numbers
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

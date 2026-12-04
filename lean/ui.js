@@ -1,4 +1,4 @@
-import {facets,fallback,ancestor} from './policy.js'
+import {facets,fallback} from './policy.js'
 import {menu,trigger,name} from './page.js'
 const hidden='data-diffseek-filtered-out'
 function attr(el,k,v){if(v==null){if(el.hasAttribute(k))el.removeAttribute(k)}else if(el.getAttribute(k)!==String(v))el.setAttribute(k,v)}
@@ -43,7 +43,7 @@ export function presentation(events){
       const kids=[...obs.records.keys()].filter(path=>path.startsWith(p+'/'))
       if(kids.length && !kids.some(k=>keep.has(k)||plan.visible.has(k)||!obs.records.get(k).region) && !obs.unknown.some(u=>r.contains(u)))next.add(r)
       const a=action(plan.folders.get(p)),e=obs.iconsByPath.get(p)
-      if(a && e)iconsNext.set(e,paintCircle(e,a,'folder'))
+      if(a && e)iconsNext.set(e,paintCircle(e,{...a,label:a.set?'Mark filtered folder':'Unmark filtered folder'},'folder'))
     }
     for(const e of concealed)if(!next.has(e))attr(e,hidden,null)
     for(const e of next)attr(e,hidden,'')
@@ -88,8 +88,8 @@ export function presentation(events){
         add('filter',id,(always?'−':off?'　':'✓')+' '+label,()=>events.toggle(k,v),{pressed:!off,title:title && label+' · '+title,disabled})
         if(groups[k] && entries.length>1)add('shortcut',id+'only','only',()=>events.only(k,v,entries.map(x=>x[0])),{pressed:!off && entries.every(([x])=>x===v || s.excluded[k]?.includes(x))})
         const a=action(row),count=s.settled?row.visible+'/'+row.total:'…'
-        add(a?'badge':'count',id+'count',count,a && (()=>events.command(a,'category')),{disabled,title:a?.label})
-        if(a)add('action',id+'action','',()=>events.command(a,'category'),{title:a.label,pressed:a.state,disabled})
+        add('count',id+'count',count)
+        if(a)add('action',id+'action','',()=>events.command(a,'category'),{title:(a.set?'Mark ':'Unmark ')+label+' (includes hidden files)',pressed:a.state,disabled})
         if(k==='generated')add('switch','auto','Auto-view generated files',events.auto,{pressed:s.auto,disabled})
       }
     }

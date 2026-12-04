@@ -1,32 +1,31 @@
-import {classifier,project,facets} from './policy.js'
+import {classifier,project,facets,restoreSelection,storeSelection} from './policy.js'
 import {observe,capabilities,locate,viewed,mutationKind,menu} from './page.js'
 import {presentation,notices} from './ui.js'
 import {metadata} from './metadata.js'
+const extension=globalThis.browser??chrome
 const defaultsKey='diffseek:filter-defaults',memory=new Map(),settledReviews=new Set()
-const object=v=>v!==null && typeof v==='object' && !Array.isArray(v)
 const list=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[]
 const implicit={hidden:['viewed','generated'],viewed:['generated']}
 const initial=hidden=>Object.fromEntries(hidden.map(k=>[k,['true']]))
-function selection(raw){
-  if(!object(raw))return null
-  return Object.fromEntries(facets.filter(k=>list(raw[k]).length).map(k=>[k,[...new Set(list(raw[k]))]]))
-}
 function open(repo,pull,key){
-  const controller=new AbortController(),{signal}=controller,alive=()=>!signal.aborted && !!chrome.runtime?.id
+  const controller=new AbortController(),{signal}=controller,alive=()=>!signal.aborted && !!extension.runtime?.id
   const catalog=new Map(),attempts=new Set(),versions=new Map(),notice=notices(signal)
   let frame,task,timer,implicitSettings=implicit,excluded={},saved=false,prefsReady=false,queue=Promise.resolve(),autoBatch=false,autoNotice,autoFailed=false
   let settled=settledReviews.has(key),metadataReady=false,compile=classifier({}),bodyKey='{}',labelVersion=0,buttons=new Map()
   let obs,plan,writing=Promise.resolve()
   const storageKey='diffseek:filters:'+key
   let restored=memory.get(key)
-  try{restored??=selection(JSON.parse(sessionStorage.getItem(storageKey)))}catch{}
+  for(const candidate of [storageKey,'diffseek:filters:'+repo+'/pull/'+pull]){
+    if(restored)break
+    try{restored=restoreSelection(JSON.parse(sessionStorage.getItem(candidate)))}catch{}
+  }
   function save(){
     saved=true;memory.set(key,excluded)
-    try{const json=JSON.stringify(excluded);if(sessionStorage.getItem(storageKey)!==json)sessionStorage.setItem(storageKey,json)}catch{}
+    try{const json=storeSelection(excluded);if(sessionStorage.getItem(storageKey)!==json)sessionStorage.setItem(storageKey,json)}catch{}
   }
   function settings(next){
     implicitSettings=next
-    writing=writing.then(()=>chrome.storage.local.set({[defaultsKey]:next})).catch(()=>{})
+    writing=writing.then(()=>extension.storage.local.set({[defaultsKey]:next})).catch(()=>{})
   }
   function replace(k,values){
     excluded={...excluded};if(values.length)excluded[k]=values;else delete excluded[k]
@@ -80,18 +79,18 @@ function open(repo,pull,key){
     if(auto)autoNotice=msg
     queue=queue.then(async()=>{
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
-      let failures=false,completed=false
+      let failures=false,completed=false,skipped=false
       for(const [p,version] of entries){
         if(!alive())return
-        if(versions.get(p)!==version)continue
+        if(versions.get(p)!==version){skipped=true;continue}
         const ok=await confirm(p,a.set,version)
-        if(ok!==null)completed=true
+        if(ok!==null)completed=true;else skipped=true
         if(ok===false)failures=true
       }
       if(!alive())return
       if(auto){autoBatch=false;autoFailed||=failures;if(!completed){autoNotice?.remove();autoNotice=null}}
       else if(!completed)msg?.remove()
-      else notice(failures?'Viewed action failed. Try again.':(single?'File':subject[0].toUpperCase()+subject.slice(1))+(a.set?' marked viewed.':' marked unread.'),false,msg)
+      else notice(failures?'Some Viewed controls did not update. Check GitHub and try again.':skipped?'Viewed controls updated; your later changes were kept.':'GitHub’s Viewed controls updated.',false,msg)
       schedule(2)
     })
   }
@@ -111,7 +110,7 @@ function open(repo,pull,key){
     }
     meta.paths(new Map(ordered.map(f=>[f.path,f.status])))
     if(!prefsReady)return
-    plan=project(ordered,excluded)
+    plan=project(ordered,excluded,new Set([...obs.records].filter(([,r])=>r.row && !r.region).map(([path])=>path)))
     const auto=implicitSettings.viewed.includes('generated')
     const generated=ordered.filter(f=>f.labels.generated.length && !f.viewed && !attempts.has(f.path))
     const paths=generated.filter(f=>f.markable).map(f=>f.path)
@@ -144,7 +143,7 @@ function open(repo,pull,key){
     if(!autoBatch)schedule(2)
   }
   for(const type of ['click','keydown'])document.addEventListener(type,input,{capture:true,signal})
-  chrome.storage.local.get(defaultsKey).then(data=>{
+  extension.storage.local.get(defaultsKey).then(data=>{
     const raw=data[defaultsKey]
     if(raw!==undefined)implicitSettings={hidden:list(raw?.hidden).filter(x=>['generated','viewed'].includes(x)),
       viewed:list(raw?.viewed).includes('generated')||list(raw?.hidden).some(x=>/generated.*(?:read|view)/i.test(x))?['generated']:[]}
@@ -155,16 +154,17 @@ function open(repo,pull,key){
   quiet();schedule(2)
   return ()=>{controller.abort();mo.disconnect();clearTimeout(timer);clearTimeout(task);cancelAnimationFrame(frame);ui.stop()}
 }
-let active,stop
+let active,stop,pathname
 function route(){
-  const valid=chrome.runtime?.id
-  const match=valid && /^\/([^/]+\/[^/]+)\/pull\/(\d+)\/(changes|files)\/?$/.exec(location.pathname)
-  const key=match && match[3]==='changes'?match[1]+'/pull/'+match[2]:null
+  pathname=location.pathname
+  const valid=extension.runtime?.id
+  const match=valid && /^\/([^/]+\/[^/]+)\/pull\/(\d+)\/(changes|files)\/?$/.exec(pathname)
+  const key=match && match[3]==='changes'?match[1]+'#'+Number(match[2]):null
   if(active!==key){stop?.();active=key;stop=key?open(match[1],Number(match[2]),key):null}
   if(match && match[3]==='files' && new URLSearchParams(location.search).get('new_files_changed')!=='true' &&
     document.querySelector('meta[name="user-login"]')?.content!=='')
     location.replace('/'+match[1]+'/pull/'+match[2]+'/changes?new_files_changed=true'+location.hash)
   if(!valid){clearInterval(heartbeat);window.removeEventListener('popstate',route);document.removeEventListener('turbo:load',route);window.navigation?.removeEventListener('currententrychange',route)}
 }
-const heartbeat=setInterval(()=>{if(!chrome.runtime?.id)route()},1000)
+const heartbeat=setInterval(()=>{if(!extension.runtime?.id || pathname!==location.pathname)route()},1000)
 window.addEventListener('popstate',route);document.addEventListener('turbo:load',route);window.navigation?.addEventListener('currententrychange',route);route()

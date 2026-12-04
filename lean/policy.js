@@ -1,5 +1,17 @@
 export const ownersFiles = ['.github/CODEOWNERS','CODEOWNERS','docs/CODEOWNERS']
 export const facets = ['viewed','generated','owner','group','format','status']
+const savedFacets = {owner:'owners',group:'groups',format:'languages',status:'statuses'}
+export function restoreSelection(raw) {
+  if(!raw || typeof raw!=='object' || Array.isArray(raw))return null
+  return Object.fromEntries(facets.flatMap(k=>{
+    const values=raw[savedFacets[k]??k]??raw[k]
+    const strings=Array.isArray(values)?[...new Set(values.filter(x=>typeof x==='string'))]:[]
+    return strings.length?[[k,strings]]:[]
+  }))
+}
+export function storeSelection(excluded) {
+  return JSON.stringify(Object.fromEntries(Object.entries(excluded).map(([k,v])=>[savedFacets[k]??k,v])))
+}
 export const fallback = {owner:'Unmapped',group:'No groups',format:'No extension'}
 export const attrs = p => /(^|\/)\.gitattributes$/.test(p)
 export const ancestor = (dir,path) => !dir || path.startsWith(dir+'/')
@@ -28,7 +40,7 @@ export function classifier(files) {
   const owners = []
   for (const line of lines(files[ownersFiles.find(p=>typeof files[p]==='string')])) {
     const [p,...rest]=line.split(/\s+/)
-    if (/^!|^\\#|[\[\]]/.test(p)) continue
+    if (/^!|^\\#/.test(p) || p.includes('[') || p.includes(']')) continue
     const end=rest.findIndex(t=>t.startsWith('#'))
     owners.push([pattern(p,true),rest.slice(0,end<0?undefined:end)])
   }
@@ -60,7 +72,7 @@ export function classifier(files) {
       generated:String(values['linguist-generated']).toLowerCase()==='true'||notice?['true']:[],status:status?[status]:[]}
   }
 }
-export function project(files,excluded) {
+export function project(files,excluded,unavailable=new Set()) {
   const rows=Object.fromEntries(facets.map(k=>[k,new Map()]))
   const scope=()=>({total:0,visible:0,read:[],unread:[]})
   const entry=(map,k)=>{if(!map.has(k)) map.set(k,scope());return map.get(k)}
@@ -68,7 +80,7 @@ export function project(files,excluded) {
   for (const f of files) {
     const labels={...f.labels,viewed:f.viewed?['true']:[]}
     const pass=k=>!labels[k].length || labels[k].some(v=>!excluded[k]?.includes(v))
-    const eligible=facets.every(k=>k==='viewed'||pass(k)),show=eligible && pass('viewed')
+    const eligible=facets.every(k=>k==='viewed'||pass(k)),show=unavailable.has(f.path) || eligible && pass('viewed')
     if(show) visible.add(f.path)
     function count(row,mark) {
       row.total++; if(show) row.visible++

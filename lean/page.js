@@ -59,19 +59,22 @@ export const menu=()=>all(document,'[role=menu],[role=dialog],[role=listbox]').f
 export const trigger=()=>all(document,'button,[role=button]').find(e=>name(e)==='Filter options' && (e.style.anchorName || e.hasAttribute('popovertarget') || getComputedStyle(e).getPropertyValue('anchor-name').trim().match(/^(?!none$).+/)))
 export function branches(repo) {
   let main
+  const [owner,repository]=repo.toLowerCase().split('/')
   for(const script of all(document,'script[type="application/json"]')) {
     try {
       const scan=obj=>{
         if(!obj || typeof obj!=='object' || main)return
-        if(typeof obj.defaultBranch==='string' && (obj.nameWithOwner===repo || obj.name===repo.split('/')[1]))main=obj.defaultBranch
+        if(typeof obj.defaultBranch==='string' && (typeof obj.nameWithOwner==='string'?obj.nameWithOwner.toLowerCase()===owner+'/'+repository:obj.name?.toLowerCase?.()===repository))main=obj.defaultBranch
         else Object.values(obj).forEach(scan)
       }
       scan(JSON.parse(script.textContent))
     }catch{}
   }
   const prefix='/'+repo+'/tree/'
-  const link=all(document,'#partial-discussion-header a,.gh-header a,[data-testid*="pull-request-header"] a,#pull-request-header a').find(a=>a.pathname.startsWith(prefix))
-  return {ref:main && link?decodeURIComponent(link.pathname.slice(prefix.length)):main??'HEAD',nonDefault:!!(main && link && decodeURIComponent(link.pathname.slice(prefix.length))!==main)}
+  const link=all(document,'#partial-discussion-header a,.gh-header a,[data-testid*="pull-request-header"] a,#pull-request-header a').find(a=>a.pathname.slice(0,prefix.length).toLowerCase()===prefix.toLowerCase())
+  let base
+  try{if(link)base=decodeURIComponent(link.pathname.slice(prefix.length))}catch{}
+  return {ref:main && base?base:main??'HEAD',nonDefault:!!(main && base && base!==main)}
 }
 export function mutationKind(m) {
   const el=m.target.nodeType===1?m.target:m.target.parentElement

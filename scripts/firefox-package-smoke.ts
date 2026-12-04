@@ -12,6 +12,7 @@ import { manifestVersion } from '../config/manifest-version.ts';
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, '..');
+const lean = process.argv.includes('--lean');
 const geckoId = 'diffseek@n8v.me';
 const pullUrl = 'https://github.com/octo/repo/pull/8/changes';
 
@@ -24,7 +25,7 @@ async function validatePackage(): Promise<string> {
   assert.equal(shallow.trim(), 'false', 'Firefox package smoke requires full Git history');
   const { stdout: count } = await exec('git', ['rev-list', '--count', 'HEAD'], { cwd: root });
   const version = manifestVersion(pkg.version, Number(count));
-  const archive = join(root, '.output', `${pkg.name}-${version}-firefox.zip`);
+  const archive = join(root, '.output', lean ? 'lean-firefox.zip' : `${pkg.name}-${version}-firefox.zip`);
 
   await exec('unzip', ['-tq', archive]);
   const { stdout } = await exec('unzip', ['-p', archive, 'manifest.json']);
@@ -62,10 +63,10 @@ type Reply = { id: number } & (
 type BlockedRequest = {
   type: 'event';
   method: string;
-  params: { isBlocked: boolean; request: { request: string } };
+  params: { isBlocked: boolean; request: { request: string; url: string } };
 };
 
-async function runReview(): Promise<void> {
+async function runReview(useLean: boolean): Promise<void> {
   function waitFor(selector: string): Promise<HTMLElement> {
     return new Promise((resolve, reject) => {
       const observer = new MutationObserver(check);
@@ -97,8 +98,17 @@ async function runReview(): Promise<void> {
   const docs = '[id="docs/readme.md"]';
   const docsElements = [docs, '#diff-viewed'];
   const filteredOut = 'data-diffseek-filtered-out';
-  const filteredDocs = `${docs}[${filteredOut}="true"]`;
+  const filteredDocs = `${docs}[${filteredOut}${useLean ? '' : '="true"'}]`;
   const menu = '[data-diffseek="filters"]';
+  if (useLean) {
+    await waitFor(`${docs}:not([${filteredOut}]) [data-ds-circle]`);
+    (await waitFor('button[aria-label="Filter options"]')).click();
+    // This group can only exist after the actual background loaded metadata.
+    (await waitFor(`[data-ds-key=${CSS.escape(JSON.stringify(['group', 'SmokeDocs']))}]`)).click();
+    await waitFor(filteredDocs);
+    assertVisibility(docsElements, false);
+    return;
+  }
   await waitFor(`${filteredDocs} [data-diffseek-viewed-action]`);
   assertVisibility(docsElements, false);
   (await waitFor('button[aria-label="Filter options"]')).click();
@@ -139,11 +149,20 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
       pending.get(message.id)?.(message);
       pending.delete(message.id);
     } else if (message.method === 'network.beforeRequestSent' && message.params.isBlocked) {
+      const url = new URL(message.params.request.url);
+      let body = html;
+      if (url.pathname.endsWith('/search')) {
+        body = JSON.stringify({ payload: { blackbirdSearchRoute: { logged_in: true, results: [{ path: '.gitattributes', blob_sha: 'fixture' }] } } });
+      } else if (url.pathname.endsWith('/commits')) {
+        body = 'a'.repeat(40);
+      } else if (url.pathname.endsWith('/.gitattributes')) {
+        body = 'docs/** group=SmokeDocs';
+      }
       void send('network.provideResponse', {
         request: message.params.request.request,
         statusCode: 200,
-        headers: [{ name: 'content-type', value: { type: 'string', value: 'text/html; charset=utf-8' } }],
-        body: { type: 'string', value: html },
+        headers: [{ name: 'content-type', value: { type: 'string', value: url.pathname.endsWith('/search') ? 'application/json' : 'text/html; charset=utf-8' } }],
+        body: { type: 'string', value: body },
       }).catch(failure.reject);
     }
   });
@@ -173,14 +192,21 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
     await send('session.subscribe', { events: ['network.beforeRequestSent'] });
     await send('network.addIntercept', {
       phases: ['beforeRequestSent'],
-      urlPatterns: [{ type: 'string', pattern: pullUrl }],
+      urlPatterns: [
+        { type: 'string', pattern: pullUrl },
+        ...(lean ? [
+          { type: 'pattern', protocol: 'https', hostname: 'github.com', pathname: '/search' },
+          { type: 'string', pattern: 'https://github.com/octo/repo/pull/8/commits' },
+          { type: 'string', pattern: 'https://github.com/octo/repo/raw/HEAD/.gitattributes' },
+        ] : []),
+      ],
     });
     const { contexts: [page] } = await send<{ contexts: { context: string }[] }>('browsingContext.getTree', {});
     assert.ok(page, 'Firefox did not open a tab');
     await send('browsingContext.navigate', { context: page.context, url: pullUrl, wait: 'complete' });
 
     const result = await send<{ type: string; exceptionDetails?: { text: string } }>('script.evaluate', {
-      expression: `(${runReview.toString()})()`,
+      expression: `(${runReview.toString()})(${String(lean)})`,
       target: { context: page.context },
       awaitPromise: true,
     });
@@ -190,10 +216,13 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
 }
 
 const archive = await validatePackage();
-const html = await readFile(
+const fixture = await readFile(
   join(root, 'src/adapters/github/review-page/fixtures/github-pr.html'),
   'utf8',
 );
+const html = lean
+  ? fixture.replace('<body>', '<body><script>sessionStorage.setItem("diffseek:filters:octo/repo#8", "{}");</script>')
+  : fixture;
 const profile = await mkdtemp(join(tmpdir(), 'diffseek-firefox-'));
 try {
   // Firefox on a cold runner can spend most of a minute before BiDi listens.

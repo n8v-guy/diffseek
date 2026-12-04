@@ -11,7 +11,7 @@
 .ds-line{display:flex;align-items:center;gap:4px}
 .ds-filter,.ds-switch{text-align:left;padding:5px;flex:1}
 .ds-heading{font-weight:600;padding:8px 4px 3px;flex:1}
-.ds-action,.ds-badge,.ds-count{padding:3px;font-size:12px}
+.ds-action,.ds-count{padding:3px;font-size:12px}
 .ds-shortcut{opacity:0;font-size:11px!important}
 .ds-line:hover .ds-shortcut,.ds-line:focus-within .ds-shortcut{opacity:1}
 .ds-shortcut[aria-pressed=true],.ds-switch[aria-pressed=true]{font-weight:bold}
