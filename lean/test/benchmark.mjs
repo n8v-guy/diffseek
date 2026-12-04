@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { appendFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { chromium } from '@playwright/test'
 import { installLiveWaits, readChurn, resetChurn, untilDom } from '../../src/app/review/live-wait.ts'
 import {
