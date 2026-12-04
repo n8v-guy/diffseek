@@ -53,7 +53,7 @@ jobs:
           for attempt in {1..12}; do
             run=$(gh run list --workflow ci.yaml --event "$CI_EVENT" --commit "$HEAD_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
             if [ -n "$run" ]; then break; fi
-            sleep 5
+            if [ "$attempt" -lt 12 ]; then sleep 5; fi
           done
           if [ -z "$run" ]; then echo "No CI run for $HEAD_SHA" >&2; exit 1; fi
           gh run watch "$run" --exit-status
