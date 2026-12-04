@@ -78,12 +78,19 @@ jobs:
         run: |
           node lean/package.mjs chrome
           node lean/test/browser.mjs --live
+      - name: Benchmark production against the rewrite on live GitHub
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/lean-reimplementation'
+        env:
+          DIFFSEEK_GITHUB_STORAGE_STATE: ${{ runner.temp }}/github-storage.json
+        run: node lean/test/benchmark.mjs
       - name: Upload live performance numbers
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: live-perf
-          path: .cache/live-perf-latest.json
+          path: |
+            .cache/live-perf-latest.json
+            .cache/live-compare.json
           if-no-files-found: ignore
 
   start-release:
