@@ -107,7 +107,8 @@ shortly after, so tests open the menu only once the interactive one is there.
 ## Release and CI
 
 CI runs on pushes and pull requests, including forks. After CI passes on a
-push to main, live end-to-end runs and then the release for the same commit.
+push to main, live end-to-end runs and starts a release if that commit has no
+release tag. The `v*` tag namespace is reserved for releases.
 The release builds the store packages and publishes a versioned GitHub release
 with a changelog. Its version comes from the commit count. Live end-to-end can
 also be started by hand on any branch whose head passed push CI. Pull requests

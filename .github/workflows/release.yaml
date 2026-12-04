@@ -130,7 +130,10 @@ jobs:
             exit 1
           fi
           tag="v${version}"
-          title="DiffSeek ${tag}"
+          if target=$(git rev-parse --verify --quiet "refs/tags/${tag}^{commit}") && [ "$target" != "$sha" ]; then
+            echo "Tag ${tag} points to ${target}, expected ${sha}." >&2
+            exit 1
+          fi
 
           prev=""
           if git rev-parse -q --verify "${sha}^" >/dev/null; then
@@ -148,11 +151,11 @@ jobs:
             fi
           } >"$notes"
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$zip" "$firefox" "$sources" --clobber
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "Release ${tag} already exists."
           else
             gh release create "$tag" "$zip" "$firefox" "$sources" \
-              --title "$title" \
+              --title "DiffSeek ${tag}" \
               --notes-file "$notes" \
               --target "$sha" \
               --latest
