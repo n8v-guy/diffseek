@@ -74,9 +74,9 @@ async function runReview(useLean: boolean): Promise<void> {
       const observer = new MutationObserver(check);
       const timeout = setTimeout(() => {
         observer.disconnect();
-        const root = document.querySelector('.ds-menu');
+        const menuElement = document.querySelector('.ds-menu');
         const row = document.querySelector('[id="docs/readme.md"]');
-        const filters = root?.textContent ?? 'not mounted';
+        const filters = menuElement?.textContent ?? 'not mounted';
         reject(new Error(`Expected Firefox fixture element: ${selector}; docs=${row?.outerHTML.slice(0, 500) ?? 'missing'}; menu=${filters.slice(0, 400)}`));
       }, 10_000);
       function check() {
