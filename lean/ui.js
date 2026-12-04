@@ -83,7 +83,7 @@ export function presentation(events){
       for(const [v,row] of entries){
         const id=JSON.stringify([k,v]),remember=!groups[k],off=s.excluded[k]?.includes(v),always=off && s.hidden.includes(k)
         const title=remember?['Show now → Hide now','Hide now → Always hide','Always hide → Show now'][off?(always?2:1):0]:null
-        const label=k==='viewed'?'Viewed files':k==='generated'?'Generated files':k==='owner'?(v===fallback.owner?'No owner':prefix && mapped.length>=2 && mapped.every(x=>x.startsWith(prefix))?v.slice(prefix.length):v):v
+        const label=k==='viewed'?'Viewed files':k==='generated'?'Generated files':k==='owner'?(v===fallback.owner?'No owner':prefix && mapped.length>=2 && mapped.every(x=>x.startsWith(prefix))?v.slice(prefix.length):v):k==='status'?v.charAt(0).toUpperCase()+v.slice(1):v
         const disabled=k==='generated' && s.busy
         add('filter',id,(always?'−':off?'　':'✓')+' '+label,()=>events.toggle(k,v),{pressed:!off,title:title && label+' · '+title,disabled})
         if(groups[k] && entries.length>1)add('shortcut',id+'only','only',()=>events.only(k,v,entries.map(x=>x[0])),{pressed:!off && entries.every(([x])=>x===v || s.excluded[k]?.includes(x))})
