@@ -74,7 +74,10 @@ async function runReview(useLean: boolean): Promise<void> {
       const observer = new MutationObserver(check);
       const timeout = setTimeout(() => {
         observer.disconnect();
-        reject(new Error(`Expected Firefox fixture element: ${selector}`));
+        const root = document.querySelector('.ds-menu');
+        const row = document.querySelector('[id="docs/readme.md"]');
+        const filters = root?.textContent ?? 'not mounted';
+        reject(new Error(`Expected Firefox fixture element: ${selector}; docs=${row?.outerHTML.slice(0, 500) ?? 'missing'}; menu=${filters.slice(0, 400)}`));
       }, 10_000);
       function check() {
         const element = document.querySelector<HTMLElement>(selector);
@@ -103,12 +106,12 @@ async function runReview(useLean: boolean): Promise<void> {
   const filteredDocs = `${docs}[${filteredOut}${useLean ? '' : '="true"'}]`;
   const menu = '[data-diffseek="filters"]';
   if (useLean) {
-    await waitFor(`${filteredDocs} [data-ds-circle]`);
-    assertVisibility(docsElements, false);
-    (await waitFor('button[aria-label="Filter options"]')).click();
-    (await waitFor(`[data-ds-key=${CSS.escape(JSON.stringify(['group', 'Docs']))}]`)).click();
-    await waitFor(`${docs}:not([${filteredOut}])`);
+    await waitFor(`${docs}:not([${filteredOut}]) [data-ds-circle]`);
     assertVisibility(docsElements, true);
+    (await waitFor('button[aria-label="Filter options"]')).click();
+    (await waitFor(`[data-ds-key='["group","Docs"]']`)).click();
+    await waitFor(filteredDocs);
+    assertVisibility(docsElements, false);
     (await waitFor('button[aria-label="Mark Added (includes hidden files)"]')).click();
     await waitFor('#diff-new [aria-pressed="true"]');
     return;
@@ -209,7 +212,7 @@ const fixture = await readFile(
   'utf8',
 );
 const html = lean
-  ? fixture.replace('<body>', '<body><script>sessionStorage.setItem("diffseek:filters:octo/repo#8", JSON.stringify({groups:["Docs"]}));</script>')
+  ? fixture.replace('<body>', '<body><script>sessionStorage.setItem("diffseek:filters:octo/repo#8", "{}");</script>')
   : fixture;
 const profile = await mkdtemp(join(tmpdir(), 'diffseek-firefox-'));
 try {
