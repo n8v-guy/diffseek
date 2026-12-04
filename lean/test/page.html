@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>DiffSeek adapter fixture</title>
+<div role="tree" aria-label="File Tree">
+  <div role="treeitem" aria-expanded="true" id="file-tree-item-src"><div role="group">
+    <div role="treeitem" id="file-tree-item-src/new.js"><a href="#diff-abc"><i class="octicon-file-moved"></i>new.js</a></div>
+  </div></div>
+</div>
+<section role="region" id="diff-abc" aria-label="File"><div data-diff-header-wrapper="true"><a>src/new.js</a><button aria-label="Not Viewed" aria-pressed="false"></button></div></section>
+<output></output>
+<script type="module">
+import {observe,locate,viewed} from '../page.js'
+const path='src/new.js',read=()=>locate(path),original=document.querySelector('section')
+function check(value){if(!value){document.querySelector('output').textContent='Failed';throw Error('Fixture failed')}}
+check(observe([]).folders.size===1 && read().status==='renamed' && read().region===original)
+const copy=original.cloneNode(true);original.after(copy)
+check(!read().region)
+copy.setAttribute('aria-label','Loading diff')
+check(read().region===original)
+original.remove();check(!read().region)
+copy.setAttribute('aria-label','File');check(read().region===copy && viewed(copy))
+document.querySelector('[role=group]').remove()
+check(read().region===copy && !read().row)
+document.querySelector('output').textContent='Passed'
+</script>
