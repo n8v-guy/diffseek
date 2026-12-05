@@ -10,6 +10,8 @@ import { startReviewApp } from './review-app';
 import { nextReconcile } from './test-support/review-events.support';
 
 const emptyMetadata = { codeowners: '', attributes: '' };
+const filterAnchor = '--filter-anchor';
+const filterAnchorStyle = `anchor-name: ${filterAnchor}`;
 let events: AbortController;
 
 function viewed(value: boolean): void {
@@ -57,12 +59,19 @@ describe('review session stream batching', () => {
 
     // Each burst costs one pass, even when it contains several panel arrivals.
     for (let burst = 0; burst < 2; burst += 1) {
-      await nextReconcile(() => {
+      await nextReconcile(async () => {
         for (let index = 0; index < 5; index += 1) {
           const region = document.createElement('div');
           region.id = `diff-stream-${burst}-${index}`;
           region.setAttribute('role', 'region');
-          document.body.append(region);
+          await new Promise<void>((resolve) => {
+            const observer = new MutationObserver(() => {
+              observer.disconnect();
+              resolve();
+            });
+            observer.observe(document.body, { childList: true });
+            document.body.append(region);
+          });
         }
       });
       expect(reconciles).toBe(burst + 2);
@@ -105,11 +114,13 @@ describe('review session stream batching', () => {
 
   it('restores the Reset mark when the trigger name is the only change', async () => {
     sessionStorage.setItem('diffseek:filters:octo/repo#1', '{"groups":["Docs"]}');
-    const { app, live, icon, since } = await openFilterPage();
+    const { app, live, icon, since } = await openFilterPage(false);
+    expect(icon()).toBeNull();
+    await nextReconcile(() => live.setAttribute('style', filterAnchorStyle));
     expect(live.nextElementSibling).toBe(icon());
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(true);
-    expect(icon()?.getAttribute('style')).toContain('position-anchor: --filter-anchor');
-    expect(since()).toBe(0);
+    expect(icon()?.getAttribute('style')).toContain(`position-anchor: ${filterAnchor}`);
+    expect(since()).toBe(1);
 
     await nextReconcile(() => live.setAttribute('aria-label', 'Other options'));
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(false);
@@ -210,7 +221,7 @@ describe('reconcile strategy', () => {
       refreshDefault: options.refreshDefault ?? (async () => loaded(cachedText)),
       readPull: (_review, base) => options.readPull?.(base) ?? Promise.resolve(base),
     });
-    if (!options.refreshDefault && !options.readPull) await nextReconcile(() => {});
+    if (!options.refreshDefault && !options.readPull) await nextReconcile();
     return { app, apply, reconciles };
   }
 
@@ -318,7 +329,7 @@ describe('reconcile strategy', () => {
   });
 });
 
-async function openFilterPage(): Promise<{
+async function openFilterPage(anchored = true): Promise<{
   app: Awaited<ReturnType<typeof startReviewApp>>;
   live: HTMLButtonElement;
   icon: () => Element | null;
@@ -332,7 +343,7 @@ async function openFilterPage(): Promise<{
     `<span id="static-label">Filter options</span>
     <button aria-haspopup="true" aria-expanded="false" aria-labelledby="static-label"></button>
     <span id="live-label">Filter options</span>
-    <button id="live" style="anchor-name: --filter-anchor" aria-haspopup="true" aria-expanded="false" aria-labelledby="live-label"></button>`,
+    <button id="live" style="${anchored ? filterAnchorStyle : ''}" aria-haspopup="true" aria-expanded="false" aria-labelledby="live-label"></button>`,
   );
   let writes = 0;
   const countWrite = () => {

@@ -1,7 +1,7 @@
-export async function nextReconcile(action: () => void): Promise<void> {
+export async function nextReconcile(action?: () => void | Promise<void>): Promise<void> {
   const ready = new Promise<void>((resolve) => {
     document.addEventListener('diffseek-reconciled', () => resolve(), { once: true });
   });
-  action();
+  await action?.();
   await ready;
 }

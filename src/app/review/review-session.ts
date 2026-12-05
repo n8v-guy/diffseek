@@ -530,9 +530,10 @@ export class ReviewSession {
   }
 
   private emitReconciled(): void {
+    const epoch = measureRedraws ? Date.now() : undefined;
     saveFilterSelection(this.options.root, this.options.review.key, this.filters);
     this.options.root.dispatchEvent(new CustomEvent('diffseek-reconciled',
-      measureRedraws ? { detail: true } : undefined,
+      measureRedraws ? { detail: epoch } : undefined,
     ));
   }
 }

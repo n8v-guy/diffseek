@@ -20,17 +20,18 @@ describe('review trace', () => {
     await changed(() => document.body.append(document.createElement('main')));
     expect(trace.read().domMutations).toBe(0);
     const pass = trace.untilPass(0);
+    const epoch = Date.now();
     await changed(() => {
       const control = document.createElement('button');
       control.setAttribute('data-diffseek-viewed-action', '');
       document.body.append(control);
       document.dispatchEvent(new Event('diffseek-test-writes'));
-      document.dispatchEvent(new CustomEvent('diffseek-reconciled', { detail: true }));
+      document.dispatchEvent(new CustomEvent('diffseek-reconciled', { detail: epoch }));
       document.dispatchEvent(new CustomEvent('diffseek-reconciled'));
     });
     await pass;
     expect(trace.read()).toMatchObject({ reconciles: 1, domMutations: 1 });
-    expect(trace.firstRenderEpoch()).toBeGreaterThan(0);
+    expect(trace.firstRenderEpoch()).toBe(epoch);
 
     trace.reset(true);
     expect(trace.read()).toMatchObject({ reconciles: 1, domMutations: 1 });

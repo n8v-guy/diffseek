@@ -169,10 +169,10 @@ export function installReviewTrace(): ReviewTrace {
     queueMicrotask(() => { writeDepth -= 1; });
   }, options);
   document.addEventListener('diffseek-reconciled', (event) => {
-    if (!(event instanceof CustomEvent) || event.detail !== true) return;
+    if (!(event instanceof CustomEvent) || typeof event.detail !== 'number') return;
     reconciles += 1;
     if (!firstRenderEpoch && document.querySelector('[data-diffseek-viewed-action]')) {
-      firstRenderEpoch = Date.now();
+      firstRenderEpoch = event.detail;
     }
     events.dispatchEvent(new Event('change'));
   }, options);
