@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   classifyPageMutations,
-  collectReviewNodeIds,
   watchObservationRoots,
 } from './page-observation';
 
@@ -11,16 +10,16 @@ afterEach(() => {
 });
 
 describe('GitHub page mutations', () => {
-  it('coalesces streamed diff panels and ignores diff-body noise', async () => {
+  it('coalesces streamed diff panels and ignores diff-body noise', () => {
     const region = document.createElement('div');
     region.id = 'diff-app';
     region.setAttribute('role', 'region');
-    const records = await captureMutations(() => {
+    const records = captureMutations(() => {
       document.body.append(region);
     });
     expect(classifyPageMutations(records)).toEqual({ coalesce: true });
 
-    const noise = await captureMutations(() => {
+    const noise = captureMutations(() => {
       const line = document.createElement('span');
       line.className = 'blob-code';
       region.append(line);
@@ -29,19 +28,16 @@ describe('GitHub page mutations', () => {
     expect(classifyPageMutations(noise)).toBeNull();
   });
 
-  it('counts loading regions in the redraw ledger and quiet window without reconciling', async () => {
+  it('keeps loading regions in the quiet window without reconciling', () => {
     const placeholder = document.createElement('div');
     placeholder.id = 'diff-app';
     placeholder.setAttribute('role', 'region');
     placeholder.setAttribute('aria-label', 'Loading src/app.ts');
-    const records = await captureMutations(() => document.body.append(placeholder));
-    const ids = new Set<string>();
-    collectReviewNodeIds(placeholder, 'panel', ids);
+    const records = captureMutations(() => document.body.append(placeholder));
 
     expect(classifyPageMutations(records)).toEqual({ quietOnly: true });
-    expect(ids).toEqual(new Set([placeholder.id]));
 
-    const label = await captureMutations(() =>
+    const label = captureMutations(() =>
       placeholder.setAttribute('aria-label', 'Loading src/new.ts'),
     );
     expect(classifyPageMutations(label)).toBeNull();
@@ -63,9 +59,9 @@ describe('GitHub page mutations', () => {
     expect(classifyPageMutations(records, [panel])).toEqual({ coalesce: true });
   });
 
-  it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", async () => {
+  it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", () => {
     document.body.innerHTML = '<span id="label">Filter options</span><div id="bar"><button aria-haspopup="true" aria-labelledby="label"></button></div>';
-    const swapped = await captureMutations(() => {
+    const swapped = captureMutations(() => {
       const hydrated = document.createElement('button');
       hydrated.setAttribute('aria-haspopup', 'true');
       hydrated.setAttribute('aria-labelledby', 'label');
@@ -78,7 +74,7 @@ describe('GitHub page mutations', () => {
     region.id = 'diff-app';
     region.setAttribute('role', 'region');
     document.body.append(region);
-    const placeholder = await captureMutations(() => {
+    const placeholder = captureMutations(() => {
       region.insertAdjacentHTML(
         'beforeend',
         '<div><button>Load Diff</button><span>Some generated files are not rendered by default. <a href="https://docs.github.com/articles/customizing-how-changed-files-appear-on-github">docs</a></span></div>',
@@ -87,18 +83,18 @@ describe('GitHub page mutations', () => {
     expect(classifyPageMutations(placeholder)).toEqual({ coalesce: true });
   });
 
-  it('flushes viewed aria and filter-menu changes immediately', async () => {
+  it('flushes viewed aria and filter-menu changes immediately', () => {
     const button = document.createElement('button');
     button.setAttribute('aria-label', 'Not Viewed');
     button.setAttribute('aria-pressed', 'false');
     document.body.append(button);
-    const viewed = await captureMutations(() => {
+    const viewed = captureMutations(() => {
       button.setAttribute('aria-label', 'Viewed');
       button.setAttribute('aria-pressed', 'true');
     });
     expect(classifyPageMutations(viewed)).toEqual({ immediate: true });
 
-    const menu = await captureMutations(() => {
+    const menu = captureMutations(() => {
       const element = document.createElement('ul');
       element.setAttribute('role', 'menu');
       element.setAttribute('aria-label', 'Filter options');
@@ -110,7 +106,7 @@ describe('GitHub page mutations', () => {
     const unlabelled = document.createElement('ul');
     unlabelled.setAttribute('role', 'menu');
     shell.append(unlabelled);
-    const revealed = await captureMutations(() => {
+    const revealed = captureMutations(() => {
       document.body.append(shell);
       unlabelled.setAttribute('aria-label', 'Filter options');
     });
@@ -119,18 +115,15 @@ describe('GitHub page mutations', () => {
     const trigger = document.createElement('button');
     trigger.setAttribute('aria-label', 'Filter options');
     document.body.append(trigger);
-    const opened = await captureMutations(() => {
+    const opened = captureMutations(() => {
       trigger.classList.add('open');
     });
     expect(classifyPageMutations(opened)).toEqual({ immediate: true });
   });
 });
 
-async function captureMutations(mutate: () => void): Promise<MutationRecord[]> {
-  const records: MutationRecord[] = [];
-  const observer = new MutationObserver((batch) => {
-    records.push(...batch);
-  });
+function captureMutations(mutate: () => void): MutationRecord[] {
+  const observer = new MutationObserver(() => {});
   observer.observe(document.body, {
     attributes: true,
     attributeFilter: ['aria-label', 'aria-pressed', 'aria-labelledby', 'class'],
@@ -138,7 +131,7 @@ async function captureMutations(mutate: () => void): Promise<MutationRecord[]> {
     subtree: true,
   });
   mutate();
-  await Promise.resolve();
+  const records = observer.takeRecords();
   observer.disconnect();
   return records;
 }

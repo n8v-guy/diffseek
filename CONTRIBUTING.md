@@ -46,7 +46,9 @@ pnpm test:e2e
 ```
 
 Unit and DOM tests sit beside the code they protect. Fixture end-to-end tests
-drive the built extension against recorded GitHub pages without a login.
+drive the extension against recorded GitHub pages without a login.
+The fixture and live commands build `.output/chrome-mv3-e2e`, which signals
+write passes to the Playwright collector. Store builds omit those signals.
 Playwright keeps failure traces under `test-results/`. CI attaches them as
 `fixture-browser-traces`. Open a local or downloaded trace with
 `pnpm exec playwright show-trace <path-to-trace.zip>`.

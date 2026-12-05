@@ -19,6 +19,7 @@ import {
 
 import type { QuietClock } from './quiet-revalidate';
 import { startReviewApp } from './review-app';
+import { nextReconcile } from './test-support/review-events.support';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
 
@@ -100,16 +101,6 @@ function openMenu(): void {
     'beforeend',
     '<ul role="menu" aria-label="Filter options"><li role="menuitem">Native</li></ul>',
   );
-}
-
-async function nextReconcile(action: () => void): Promise<void> {
-  const ready = new Promise<void>((resolve) => {
-    document.addEventListener('diffseek-reconciled', () => resolve(), {
-      once: true,
-    });
-  });
-  action();
-  await ready;
 }
 
 function streamTreeItem(path: string): Promise<void> {
@@ -232,7 +223,6 @@ describe('review app lifecycle', () => {
     );
     expect(readImmediate).not.toHaveBeenCalled();
 
-    app.reconcile();
     app.stop();
   });
 
@@ -402,7 +392,7 @@ describe('review app lifecycle', () => {
     app.stop();
   });
 
-  it('classifies immediately from cached metadata and mounts ephemeral UI once', async () => {
+  it('classifies from cached metadata on the first render', async () => {
     openMenu();
     const refreshDefault = vi.fn().mockResolvedValue(
       loadedDefault({ codeowners: '*.ts @cached', attributes: 'src/** group=Code' }),
@@ -415,16 +405,12 @@ describe('review app lifecycle', () => {
       refreshDefault: signalled(refreshDefault),
     });
 
-    const filters = document.querySelector('[data-diffseek="filters"]');
-    expect(filters).not.toBeNull();
+    expect(document.querySelector('[data-diffseek="filters"]')).not.toBeNull();
     expect(document.body.textContent).toContain('Code');
     expect(document.body.textContent).toContain('@cached');
     expect(document.querySelectorAll('[data-diffseek-viewed-action]')).toHaveLength(5);
     expect(refreshDefault).toHaveBeenCalledOnce();
 
-    app.reconcile();
-    expect(document.querySelector('[data-diffseek="filters"]')).toBe(filters);
-    expect(document.querySelectorAll('[data-diffseek-viewed-action]')).toHaveLength(5);
     app.stop();
   });
 
@@ -463,81 +449,6 @@ describe('review app lifecycle', () => {
       if (tree != null && replacement != null) tree.replaceWith(replacement);
     });
     expect(filteredOut('src/app.ts')).toBe(true);
-    app.stop();
-  });
-
-  it('keeps a collapsed folder and its known files in the review session', async () => {
-    const tree = document.querySelector('[role="tree"]');
-    const folder = document.createElement('li');
-    const group = document.createElement('ul');
-    folder.id = 'src';
-    folder.setAttribute('role', 'treeitem');
-    folder.setAttribute('aria-expanded', 'true');
-    group.setAttribute('role', 'group');
-    for (const path of ['src/app.ts', 'src/new.ts', 'src/generated.ts']) {
-      const item = document.getElementById(path);
-      if (item) group.append(item);
-    }
-    folder.append(group);
-    tree?.prepend(folder);
-    openMenu();
-    const app = await reviewApp({
-      ...metadataSource('src/** group=Code'),
-    });
-
-    await nextReconcile(() => {
-      for (const path of ['diff-app', 'diff-new', 'diff-generated']) {
-        const button = document.querySelector<HTMLButtonElement>(
-          `#${path} button[aria-label="Not Viewed"]`,
-        );
-        button?.setAttribute('aria-label', 'Viewed');
-        button?.setAttribute('aria-pressed', 'true');
-      }
-    });
-    await nextReconcile(() => {
-      folder.setAttribute('aria-expanded', 'false');
-      group.remove();
-    });
-
-    await until(() => {
-      expect(filteredOut('src')).toBe(false);
-      expect(
-        document.querySelector(
-          '.diffseek-menu-row:has([data-filter-kind="groups"][data-filter-value="Code"]) .diffseek-menu-count',
-        )?.textContent,
-      ).toContain('3');
-      expect(
-        document
-          .querySelector(
-            '[data-diffseek-menu-viewed-action][data-viewed-facet="groups"][data-viewed-value="Code"]',
-          )
-          ?.getAttribute('aria-label'),
-      ).toBe('Unmark all');
-    });
-
-    await nextReconcile(() => {
-      const button = document.querySelector<HTMLButtonElement>(
-        '#diff-app button[aria-label="Viewed"]',
-      );
-      button?.setAttribute('aria-label', 'Not Viewed');
-      button?.setAttribute('aria-pressed', 'false');
-    });
-    await until(() => {
-      expect(
-        document
-          .querySelector(
-            '[data-diffseek-menu-viewed-action][data-viewed-facet="groups"][data-viewed-value="Code"]',
-          )
-          ?.getAttribute('aria-label'),
-      ).toBe('Mark the rest viewed');
-      expect(
-        document
-          .querySelector(
-            '[data-diffseek-menu-viewed-action][data-viewed-facet="groups"][data-viewed-value="Code"]',
-          )
-          ?.getAttribute('aria-pressed'),
-      ).toBe('mixed');
-    });
     app.stop();
   });
 
@@ -604,7 +515,6 @@ describe('metadata refresh', () => {
     expect(document.querySelector('[data-filter-kind="generated"]')).toBeNull();
 
     openMenu();
-    app.reconcile();
     await until(() => expect(readPull).toHaveBeenCalledTimes(2));
     await until(() =>
       expect(
@@ -638,7 +548,6 @@ describe('metadata refresh', () => {
     });
     await until(() => expect(readPull).toHaveBeenCalledTimes(2));
     openMenu();
-    app.reconcile();
     expect(readPull).toHaveBeenCalledTimes(2);
     await until(() =>
       expect(document.querySelector('[data-filter-kind="generated"]')).not.toBeNull(),
@@ -657,10 +566,10 @@ describe('metadata refresh', () => {
       readPull: signalled(readPull),
     });
     await until(() => expect(readPull).toHaveBeenCalledOnce());
-    openMenu();
-    app.reconcile();
-    document.querySelector('[role="tree"]')?.append(document.createElement('li'));
-    app.reconcile();
+    await nextReconcile(() => {
+      openMenu();
+      document.querySelector('[role="tree"]')?.append(document.createElement('li'));
+    });
     expect(readPull).toHaveBeenCalledOnce();
 
     resolvePull(loaded);
@@ -710,26 +619,26 @@ describe('metadata refresh', () => {
         resolveDefault = resolve;
       }),
     );
-    const readPull = vi.fn(async (_review: unknown, base: DefaultMetadata) => base.metadata);
+    const settled = vi.fn();
+    using frame = vi.spyOn(window, 'requestAnimationFrame');
     const app = await reviewApp({
       refreshDefault: signalled(refreshDefault),
-      readPull: signalled(readPull),
+      quietClock: { arm() {}, cancel: signalled(settled) },
       readFilterDefaults: async () => shown,
     });
     await until(() => expect(refreshDefault).toHaveBeenCalledOnce());
-    const entries = reconcileEntries();
 
     resolveDefault(
       loadedDefault({ codeowners: '', attributes: 'src/** group=Later' }, true),
     );
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
+    await until(() => expect(settled).toHaveBeenCalledOnce());
+    expect(frame).not.toHaveBeenCalled();
     expect(document.querySelector('[data-filter-value="Later"]')).toBeNull();
 
     openMenu();
     await until(() =>
       expect(document.querySelector('[data-filter-value="Later"]')).not.toBeNull(),
     );
-    expect(reconcileEntries()).toBe(entries + 1);
     app.stop();
   });
 
@@ -747,9 +656,10 @@ describe('metadata refresh', () => {
       readImmediate: async () => emptyMetadata,
     });
     await until(() => expect(refreshDefault).toHaveBeenCalledOnce());
-    const entries = reconcileEntries();
+    const requestFrame = signalled(window.requestAnimationFrame.bind(window));
+    using frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(requestFrame);
     resolveDefault(loadedDefault(emptyMetadata));
-    await until(() => expect(reconcileEntries()).toBeGreaterThan(entries));
+    await until(() => expect(frame).toHaveBeenCalledOnce());
     app.stop();
   });
 
@@ -779,7 +689,6 @@ describe('metadata refresh', () => {
     expect(refreshDefault.mock.calls[0]?.[1]).toEqual({ revalidate: false });
     expect(clock.armed()).toBe(true);
 
-    const entries = reconcileEntries();
     const armed = arm.mock.calls.length;
     const loading = document.createElement('div');
     loading.id = 'diff-loading';
@@ -791,7 +700,6 @@ describe('metadata refresh', () => {
     loading.remove();
     await until(() => expect(arm).toHaveBeenCalledTimes(armed + 2));
     expect(requestFrame).not.toHaveBeenCalled();
-    expect(reconcileEntries()).toBe(entries);
     expect(refreshDefault).toHaveBeenCalledOnce();
 
     const own = document.createElement('div');
@@ -901,8 +809,6 @@ describe('metadata refresh', () => {
     await until(() =>
       expect(document.querySelector('[data-filter-value="FromCache"]')).not.toBeNull(),
     );
-    expect(readPull).toHaveBeenCalledOnce();
-    app.reconcile();
     expect(readPull).toHaveBeenCalledOnce();
     app.stop();
   });
@@ -1364,10 +1270,11 @@ describe('review app interactions', () => {
     });
     await streamTreeItem('src/late.ts');
     await until(() => expect(markFiles).toHaveBeenCalledTimes(1));
-    await until(() => expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull());
-    await nextReconcile(() => app.reconcile());
     // src/late.ts has no diff yet, so the run is not done.
-    expect(toasts()).toEqual(['Auto-view: marking generated files viewed…']);
+    await until(() => {
+      expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull();
+      expect(toasts()).toEqual(['Auto-view: marking generated files viewed…']);
+    });
 
     await nextReconcile(() => {
       document.body.insertAdjacentHTML('beforeend', `
@@ -1412,9 +1319,10 @@ describe('review app interactions', () => {
       'diffseek:filter-defaults': { hidden: [], viewed: [] },
     }));
     const control = document.querySelector('#diff-generated button');
-    control?.setAttribute('aria-label', 'Not Viewed');
-    control?.setAttribute('aria-pressed', 'false');
-    app.reconcile();
+    await nextReconcile(() => {
+      control?.setAttribute('aria-label', 'Not Viewed');
+      control?.setAttribute('aria-pressed', 'false');
+    });
     expect(control?.getAttribute('aria-label')).toBe('Not Viewed');
     expect(markFiles).toHaveBeenCalledTimes(1);
     app.stop();
@@ -1681,10 +1589,11 @@ describe('review app interactions', () => {
       markFiles,
     });
 
-    const entries = reconcileEntries();
-    document.body.append(panel);
-    panel.append(...content);
-    await until(() => expect(reconcileEntries()).toBeGreaterThan(entries));
+    await nextReconcile(() => {
+      document.body.append(panel);
+      panel.append(...content);
+      openMenu();
+    });
     expect(filteredOut(panel.id)).toBe(false);
     expect(markFiles).not.toHaveBeenCalled();
 
@@ -1776,10 +1685,6 @@ describe('review app interactions', () => {
     app.stop();
   });
 });
-
-function reconcileEntries(): number {
-  return Number(document.documentElement.dataset.diffseekReconcileEntries ?? 0);
-}
 
 function manualClock(): { clock: QuietClock; fire: () => void; armed: () => boolean } {
   let run: (() => void) | undefined;

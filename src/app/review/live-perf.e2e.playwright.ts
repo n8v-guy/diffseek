@@ -39,15 +39,15 @@ import {
   type LivePerfScenario,
   type LiveStep,
   type RedrawCounts,
-} from './live-perf.support';
+} from './test-support/live-perf.support';
 import {
+  guard,
   installLiveWaits,
   measureFilterClick,
-  readChurn,
-  resetChurn,
   untilAttribute,
   untilDom,
-} from './live-wait';
+} from './test-support/live-wait.support';
+import { installReviewTrace, readRedraws, resetRedraws } from './test-support/redraw-trace.support';
 
 const liveEnabled = process.env.DIFFSEEK_LIVE_E2E === '1';
 const livePrUrl = process.env.DIFFSEEK_LIVE_PR_URL ?? defaultLivePrUrl;
@@ -87,7 +87,7 @@ test.describe('live DiffSeek performance', () => {
   /** GitHub alone cannot unmark every file, so its profile must start with none viewed. */
   async function startCleanContext(withDiffseek = true): Promise<BrowserContext> {
     await activeContext?.close();
-    const extension = resolve('.output/chrome-mv3');
+    const extension = resolve('.output/chrome-mv3-e2e');
     activeContext = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       headless: true,
@@ -97,6 +97,7 @@ test.describe('live DiffSeek performance', () => {
     });
     await activeContext.addCookies(cookies);
     await installLiveWaits(activeContext);
+    await activeContext.addInitScript(installReviewTrace);
     if (withDiffseek) await writeShownDefaults(activeContext);
     const setup = await activeContext.newPage();
     await setup.goto(livePrUrl, { waitUntil: 'domcontentloaded' });
@@ -301,7 +302,7 @@ async function measureReview(
   browserContext.on('request', onRequest);
   try {
     const restored = scenario === 'restored';
-    if (restored) await resetReconcileWrites(page);
+    if (restored) await resetRedraws(page);
     await resetChurn(page);
     const started = Date.now();
     await navigate();
@@ -312,7 +313,7 @@ async function measureReview(
     // so the badge insert on that navigation is kept.
     const inPage = scenario === 'hot' || restored;
     if (scenario === 'hot') await resetRedraws(page);
-    if (restored) await resetRedrawRows(page);
+    if (restored) await resetRedraws(page, true);
     const menuOpenSeconds = await openFilterMenu(page);
     await untilDom(
       page,
@@ -333,10 +334,9 @@ async function measureReview(
       // Wait for every removed row to return (event), not a fixed delay. The
       // trace still timestamps returns: one back after 500 ms is a net loss.
       // A row that never returns trips the guard and is then counted as lost.
-      await untilDom(page, { kind: 'trace-settled' }, stepTimeout, 'hot rows returned').catch(() => undefined);
-      await page.evaluate(() => {
-        document.dispatchEvent(new Event('diffseek-redraw-settle'));
-      });
+      await guard(page.evaluate(() => window.__diffseekTrace.untilRowsReturn()), stepTimeout, 'hot rows returned')
+        .catch(() => undefined);
+      await page.evaluate(() => window.__diffseekTrace.settleRows());
     }
     await untilGithubFiles(page, scenario, scenario === 'coldMark' ? expectedGeneratedTotal : 0);
     await recordChurn(page, scenario, 'extension');
@@ -369,7 +369,7 @@ async function measureUnmark(page: Page): Promise<LivePerfSample> {
     const started = Date.now();
     await page.locator(generatedCounter).click({ timeout: stepTimeout });
     // The first pass after the click redraws GitHub's first unmarked file.
-    await untilDom(page, { kind: 'dataset-above', key: 'diffseekReconciles', value: before.reconciles }, panelsTimeout, 'first unmark reconcile');
+    await untilPass(page, before.reconciles, panelsTimeout, 'first unmark reconcile');
     const firstRenderSeconds = secondsBetween(started);
     await untilGenerated(page, 'false');
     await recordChurn(page, 'unmark', 'extension');
@@ -416,7 +416,7 @@ async function untilGithubFiles(page: Page, step: LiveStep, viewed: number): Pro
 }
 
 async function recordChurn(page: Page, step: LiveStep, run: keyof ChurnSamples): Promise<void> {
-  const churn = await readChurn(page);
+  const churn = await page.evaluate(() => window.__diffseekTrace.readChurn());
   githubChurn[step][run].push(churn);
   console.log(`diffseek live-churn:${step}:${run}`, churn);
 }
@@ -451,7 +451,7 @@ async function excludeFirstValues(page: Page): Promise<ReviewState> {
   for (const toggle of toggles) {
     const before = await readRedraws(page);
     await page.locator(toggle).first().click({ timeout: stepTimeout });
-    await untilDom(page, { kind: 'dataset-above', key: 'diffseekReconciles', value: before.reconciles }, stepTimeout, `${toggle} reconcile`);
+    await untilPass(page, before.reconciles, stepTimeout, `${toggle} reconcile`);
   }
   await untilDom(page, { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' }, stepTimeout, 'viewed files shown');
   await untilDom(page, { kind: 'tree-hidden' }, panelsTimeout, 'every filtered file hidden in the tree');
@@ -569,8 +569,7 @@ async function showFiles(page: Page): Promise<void> {
 }
 
 async function renderSeconds(page: Page, started: number): Promise<number> {
-  const raw = await page.locator('html').getAttribute('data-diffseek-first-render-epoch');
-  const epoch = Number(raw);
+  const epoch = await page.evaluate(() => window.__diffseekTrace.firstRenderEpoch());
   if (Number.isFinite(epoch) && epoch >= started) {
     return Number(((epoch - started) / 1000).toFixed(3));
   }
@@ -581,43 +580,12 @@ function secondsBetween(started: number): number {
   return Number(((Date.now() - started) / 1000).toFixed(3));
 }
 
-async function readRedraws(page: Page): Promise<RedrawCounts> {
-  const counts = await page.locator('html').evaluate((root) => {
-    const data = root.dataset;
-    const value = (key: string) => {
-      const parsed = Number(data[key] ?? '0');
-      return Number.isFinite(parsed) ? parsed : 0;
-    };
-    return {
-      reconciles: value('diffseekReconciles'),
-      domMutations: value('diffseekDomMutations'),
-      treeRebuilds: value('diffseekTreeRebuilds'),
-      panelRebuilds: value('diffseekPanelRebuilds'),
-      treeRowsRemoved: value('diffseekTreeRowsRemoved'),
-      panelsRemoved: value('diffseekPanelsRemoved'),
-      treeRowsReadded: value('diffseekTreeRowsReadded'),
-      panelsReadded: value('diffseekPanelsReadded'),
-      treeNetLoss: value('diffseekTreeNetLoss'),
-      panelNetLoss: value('diffseekPanelNetLoss'),
-    };
-  });
-  return counts;
+function resetChurn(page: Page): Promise<void> {
+  return page.evaluate(() => window.__diffseekTrace.resetChurn());
 }
 
-async function resetRedraws(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event('diffseek-redraw-reset'));
-  });
-}
-
-async function resetReconcileWrites(page: Page): Promise<void> {
-  await resetRedraws(page);
-}
-
-async function resetRedrawRows(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event('diffseek-redraw-rows-reset'));
-  });
+function untilPass(page: Page, before: number, timeout: number, message: string): Promise<void> {
+  return guard(page.evaluate((count) => window.__diffseekTrace.untilPass(count), before), timeout, message);
 }
 
 function subtractCounts(after: RedrawCounts, before: RedrawCounts): RedrawCounts {

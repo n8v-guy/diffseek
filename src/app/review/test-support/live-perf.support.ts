@@ -1,5 +1,4 @@
-import type { GithubChurn } from './live-wait';
-import type { RedrawCounts } from './redraw-trace';
+import type { GithubChurn, RedrawCounts } from './redraw-trace.support';
 
 export type { RedrawCounts };
 
