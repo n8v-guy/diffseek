@@ -12,6 +12,7 @@ import { manifestVersion } from '../config/manifest-version.ts';
 
 const exec = promisify(execFile);
 const root = join(import.meta.dirname, '..');
+const lean = process.argv.includes('--lean');
 const geckoId = 'diffseek@n8v.me';
 const pullUrl = 'https://github.com/octo/repo/pull/8/changes';
 
@@ -24,18 +25,20 @@ async function validatePackage(): Promise<string> {
   assert.equal(shallow.trim(), 'false', 'Firefox package smoke requires full Git history');
   const { stdout: count } = await exec('git', ['rev-list', '--count', 'HEAD'], { cwd: root });
   const version = manifestVersion(pkg.version, Number(count));
-  const archive = join(root, '.output', `${pkg.name}-${version}-firefox.zip`);
+  const archive = join(root, '.output', lean ? 'lean-firefox.zip' : `${pkg.name}-${version}-firefox.zip`);
 
   await exec('unzip', ['-tq', archive]);
   const { stdout } = await exec('unzip', ['-p', archive, 'manifest.json']);
   const manifest = JSON.parse(stdout) as {
     manifest_version: number;
     version: string;
+    background?: { scripts?: string[] };
     browser_specific_settings?: { gecko?: { id?: string } };
   };
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, version);
   assert.equal(manifest.browser_specific_settings?.gecko?.id, geckoId);
+  if (lean) assert.deepEqual(manifest.background?.scripts, ['worker.js']);
   return archive;
 }
 
@@ -65,13 +68,16 @@ type BlockedRequest = {
   params: { isBlocked: boolean; request: { request: string } };
 };
 
-async function runReview(): Promise<void> {
+async function runReview(useLean: boolean): Promise<void> {
   function waitFor(selector: string): Promise<HTMLElement> {
     return new Promise((resolve, reject) => {
       const observer = new MutationObserver(check);
       const timeout = setTimeout(() => {
         observer.disconnect();
-        reject(new Error(`Expected Firefox fixture element: ${selector}`));
+        const menuElement = document.querySelector('.ds-menu');
+        const row = document.querySelector('[id="docs/readme.md"]');
+        const filters = menuElement?.textContent ?? 'not mounted';
+        reject(new Error(`Expected Firefox fixture element: ${selector}; docs=${row?.outerHTML.slice(0, 500) ?? 'missing'}; menu=${filters.slice(0, 400)}`));
       }, 10_000);
       function check() {
         const element = document.querySelector<HTMLElement>(selector);
@@ -97,8 +103,19 @@ async function runReview(): Promise<void> {
   const docs = '[id="docs/readme.md"]';
   const docsElements = [docs, '#diff-viewed'];
   const filteredOut = 'data-diffseek-filtered-out';
-  const filteredDocs = `${docs}[${filteredOut}="true"]`;
+  const filteredDocs = `${docs}[${filteredOut}${useLean ? '' : '="true"'}]`;
   const menu = '[data-diffseek="filters"]';
+  if (useLean) {
+    await waitFor(`${docs}:not([${filteredOut}]) [data-ds-circle]`);
+    assertVisibility(docsElements, true);
+    (await waitFor('button[aria-label="Filter options"]')).click();
+    (await waitFor(`[data-ds-key='["group","Docs"]']`)).click();
+    await waitFor(filteredDocs);
+    assertVisibility(docsElements, false);
+    (await waitFor('button[aria-label="Mark Added (includes hidden files)"]')).click();
+    await waitFor('#diff-new [aria-pressed="true"]');
+    return;
+  }
   await waitFor(`${filteredDocs} [data-diffseek-viewed-action]`);
   assertVisibility(docsElements, false);
   (await waitFor('button[aria-label="Filter options"]')).click();
@@ -180,7 +197,7 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
     await send('browsingContext.navigate', { context: page.context, url: pullUrl, wait: 'complete' });
 
     const result = await send<{ type: string; exceptionDetails?: { text: string } }>('script.evaluate', {
-      expression: `(${runReview.toString()})()`,
+      expression: `(${runReview.toString()})(${String(lean)})`,
       target: { context: page.context },
       awaitPromise: true,
     });
@@ -190,10 +207,13 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
 }
 
 const archive = await validatePackage();
-const html = await readFile(
+const fixture = await readFile(
   join(root, 'src/adapters/github/review-page/fixtures/github-pr.html'),
   'utf8',
 );
+const html = lean
+  ? fixture.replace('<body>', '<body><script>sessionStorage.setItem("diffseek:filters:octo/repo#8", "{}");</script>')
+  : fixture;
 const profile = await mkdtemp(join(tmpdir(), 'diffseek-firefox-'));
 try {
   // Firefox on a cold runner can spend most of a minute before BiDi listens.

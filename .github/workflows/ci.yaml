@@ -24,6 +24,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:ci:full
+      - name: Test the lean Chrome package
+        run: |
+          node --test lean/test/*.test.mjs
+          node lean/package.mjs chrome
+          node lean/test/browser.mjs
       - name: Upload failed fixture browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -52,6 +57,9 @@ jobs:
         run: |
           firefox --version
           node scripts/firefox-package-smoke.ts
+          node lean/package.mjs firefox
+          pnpm exec web-ext lint --source-dir .output/lean-firefox --warnings-as-errors
+          node scripts/firefox-package-smoke.ts --lean
       - run: pnpm check:strict
       - if: ${{ !cancelled() }}
         run: pipx run --spec actionlint-py==1.7.12.25 actionlint

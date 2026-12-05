@@ -26,19 +26,7 @@ const testFiles = [
   'scripts/**',
 ];
 
-export default defineConfig(
-  {
-    ignores: [
-      '**/.output/**',
-      '**/.cache/**',
-      '**/.wxt/**',
-      '**/coverage/**',
-      '**/node_modules/**',
-      '**/playwright-report/**',
-      '**/test-results/**',
-    ],
-  },
-  { linterOptions: { noInlineConfig: true } },
+const typed = defineConfig(
   js.configs.recommended,
   sonarConfigs.recommended,
   importConfigs.recommended,
@@ -166,5 +154,36 @@ export default defineConfig(
   {
     ...playwright.configs['flat/recommended'],
     files: e2eFiles,
+  },
+);
+
+export default defineConfig(
+  {
+    ignores: [
+      '**/.output/**',
+      '**/.cache/**',
+      '**/.wxt/**',
+      '**/coverage/**',
+      '**/node_modules/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+    ],
+  },
+  { linterOptions: { noInlineConfig: true } },
+  { files: ['**/*.ts'], extends: typed },
+  {
+    files: ['lean/**/*.{js,mjs}'],
+    extends: [js.configs.recommended],
+    rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
+    languageOptions: {
+      globals: {
+        AbortController: 'readonly', AbortSignal: 'readonly', chrome: 'readonly',
+        console: 'readonly', clearInterval: 'readonly', clearTimeout: 'readonly', cancelAnimationFrame: 'readonly',
+        document: 'readonly', fetch: 'readonly', getComputedStyle: 'readonly', location: 'readonly',
+        MutationObserver: 'readonly', Response: 'readonly', process: 'readonly', requestAnimationFrame: 'readonly',
+        sessionStorage: 'readonly', setInterval: 'readonly', setTimeout: 'readonly',
+        URL: 'readonly', URLSearchParams: 'readonly', window: 'readonly',
+      },
+    },
   },
 );

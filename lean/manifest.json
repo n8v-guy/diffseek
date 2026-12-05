@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "DiffSeek",
+  "version": "1.0.0",
+  "description": "Filter GitHub pull request files and manage viewed state.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*", "https://raw.githubusercontent.com/*"],
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "content_scripts": [{"matches": ["https://github.com/*"], "js": ["start.js"], "css": ["style.css"]}],
+  "web_accessible_resources": [{"resources": ["session.js","metadata.js","policy.js","page.js","ui.js"], "matches": ["https://github.com/*"]}]
+}

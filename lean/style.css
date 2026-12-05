@@ -1,0 +1,25 @@
+[data-diffseek-filtered-out],[data-ds-native],.ds-edge[hidden]{display:none!important}
+[data-ds-circle]{position:relative;cursor:pointer}
+[data-ds-circle]::after,.ds-action::after{content:"";box-sizing:border-box;display:inline-grid;place-items:center;width:12px;height:12px;border:1.5px solid currentColor;border-radius:50%;background:var(--bgColor-default,Canvas);color:var(--fgColor-accent,LinkText);font: bold 9px/1 sans-serif}
+[data-ds-circle]::after{position:absolute;right:-3px;bottom:-2px}
+[data-ds-circle=mixed]::after,.ds-action[aria-pressed=mixed]::after{background:radial-gradient(circle at 65% 65%,currentColor 0 38%,var(--bgColor-default,Canvas) 42%)}
+[data-ds-circle=true]::after,.ds-action[aria-pressed=true]::after{content:"✓";background:var(--bgColor-accent-emphasis,Highlight);color:var(--fgColor-onEmphasis,HighlightText)}
+.ds-menu{font:inherit;color:var(--fgColor-default,CanvasText);background:var(--overlay-bgColor,var(--bgColor-default,Canvas));padding:6px 8px;min-width:225px;position:relative}
+.ds-menu button,.ds-edge{cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;border-radius:5px}
+.ds-menu button:enabled:hover,.ds-edge:hover{background:var(--bgColor-neutral-muted,ButtonFace)}
+.ds-menu button:disabled{opacity:.5;cursor:default}
+.ds-line{display:flex;align-items:center;gap:4px}
+.ds-filter,.ds-switch{text-align:left;padding:5px;flex:1}
+.ds-heading{font-weight:600;padding:8px 4px 3px;flex:1}
+.ds-action,.ds-count{padding:3px;font-size:12px}
+.ds-shortcut{opacity:0;font-size:11px!important}
+.ds-line:hover .ds-shortcut,.ds-line:focus-within .ds-shortcut{opacity:1}
+.ds-shortcut[aria-pressed=true],.ds-switch[aria-pressed=true]{font-weight:bold}
+.ds-switch[aria-pressed=true]::before{content:"✓ "}
+.ds-reset{margin-left:auto}
+.ds-reset:disabled{visibility:hidden}
+.ds-reset:hover::before,.ds-reset:focus::before{content:"Reset filters "}
+:has(>.ds-edge){position:relative}
+.ds-edge{position:absolute;position-anchor:auto;right:0;top:0;transform:translate(50%,-50%);z-index:2;background:var(--bgColor-default,Canvas);line-height:1;padding:1px 3px}
+.ds-notices{position:fixed;z-index:2147483647;bottom:18px;right:18px;display:grid;gap:6px}
+.ds-notice{background:var(--bgColor-emphasis,CanvasText);color:var(--fgColor-onEmphasis,Canvas);border-radius:6px;padding:8px 14px;cursor:pointer}
