@@ -86,10 +86,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      contents: read
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Start the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ inputs.head_sha }}
-        run: gh workflow run release.yaml --repo "$GH_REPO" --ref main -f head_sha="$HEAD_SHA"
+        run: |
+          set -euo pipefail
+          tags=$(git tag --points-at "$HEAD_SHA" --list 'v*')
+          if [ -n "$tags" ]; then
+            echo "Release tag already exists for ${HEAD_SHA}: ${tags}"
+            exit 0
+          fi
+          gh workflow run release.yaml --repo "$GH_REPO" --ref main -f head_sha="$HEAD_SHA"
