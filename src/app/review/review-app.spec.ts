@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { writeCache, type FilterDefaults } from '@diffseek/browser';
-import type { PageSnapshot } from '@diffseek/github';
+import type { ActionResult, PageSnapshot } from '@diffseek/github';
 import fixture from '@diffseek/github/review-page/fixtures/github-pr.html?raw';
 import type {
   MetadataFiles,
@@ -17,6 +17,7 @@ import {
   type DefaultMetadata,
 } from '../metadata/reader';
 
+import { ViewedActionExecutor } from './action-executor';
 import type { QuietClock } from './quiet-revalidate';
 import { startReviewApp } from './review-app';
 import { nextReconcile } from './test-support/review-events.support';
@@ -1424,24 +1425,10 @@ describe('review app interactions', () => {
   });
 
   it('suppresses a batch result from an earlier pull request', async () => {
-    let path = '/octo/repo/pull/1/changes';
-    let finishBatch:
-      | ((result: {
-          requested: number;
-          completed: string[];
-          failed: string[];
-        }) => void)
-      | undefined;
-    const markFiles = vi.fn(
-      () =>
-        new Promise<{
-          requested: number;
-          completed: string[];
-          failed: string[];
-        }>((resolve) => {
-          finishBatch = resolve;
-        }),
-    );
+    let path = changesPath;
+    const batch = Promise.withResolvers<ActionResult>();
+    const markFiles = vi.fn(() => batch.promise);
+    using enqueue = vi.spyOn(ViewedActionExecutor.prototype, 'enqueue');
     const app = await reviewApp({
       pathname: () => path,
       markFiles: signalled(markFiles),
@@ -1453,17 +1440,15 @@ describe('review app interactions', () => {
       )
       ?.click();
     await until(() => expect(markFiles).toHaveBeenCalledOnce());
+    const action = enqueue.mock.results[0];
+    if (action?.type !== 'return') throw new Error('Missing viewed action');
 
     await nextReconcile(() => {
       path = '/octo/repo/pull/2/changes';
       document.body.append(document.createElement('span'));
     });
-    finishBatch?.({
-      requested: 1,
-      completed: [],
-      failed: ['src/app.ts'],
-    });
-    await Promise.resolve();
+    batch.resolve({ requested: 1, completed: [], failed: ['src/app.ts'] });
+    await action.value;
 
     expect(
       document.querySelector('[data-diffseek="snackbars"]'),

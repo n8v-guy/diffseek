@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installReviewTrace } from './redraw-trace.support';
+import { afterDomChange } from './review-events.support';
 
 let trace: ReturnType<typeof installReviewTrace>;
 
@@ -17,11 +18,11 @@ afterEach(() => {
 
 describe('review trace', () => {
   it('counts completed write passes and attributes only writes in their observer window', async () => {
-    await changed(() => document.body.append(document.createElement('main')));
+    await afterDomChange(() => document.body.append(document.createElement('main')));
     expect(trace.read().domMutations).toBe(0);
     const pass = trace.untilPass(0);
     const epoch = Date.now();
-    await changed(() => {
+    await afterDomChange(() => {
       const control = document.createElement('button');
       control.setAttribute('data-diffseek-viewed-action', '');
       document.body.append(control);
@@ -49,11 +50,11 @@ describe('review trace', () => {
     tree.innerHTML = Array.from({ length: 8 }, (_, index) =>
       `<li id="src/file-${index}.ts" role="treeitem"></li>`,
     ).join('');
-    await changed(() => document.body.append(tree, panel));
-    await changed(() => { tree.remove(); panel.remove(); });
+    await afterDomChange(() => document.body.append(tree, panel));
+    await afterDomChange(() => { tree.remove(); panel.remove(); });
     const returned = trace.untilRowsReturn();
     vi.setSystemTime(Date.now() + 50);
-    await changed(() => document.body.append(tree, panel));
+    await afterDomChange(() => document.body.append(tree, panel));
     await returned;
 
     expect(trace.read()).toMatchObject({
@@ -71,7 +72,7 @@ describe('review trace', () => {
       panelsReadded: 1,
     });
     trace.reset();
-    await changed(() => { tree.remove(); panel.remove(); });
+    await afterDomChange(() => { tree.remove(); panel.remove(); });
     vi.setSystemTime(Date.now() + 501);
     trace.settleRows();
     expect(trace.read()).toMatchObject({
@@ -82,14 +83,3 @@ describe('review trace', () => {
     });
   });
 });
-
-function changed(action: () => void): Promise<void> {
-  return new Promise((resolve) => {
-    const observer = new MutationObserver(() => {
-      observer.disconnect();
-      resolve();
-    });
-    observer.observe(document.body, { childList: true });
-    action();
-  });
-}

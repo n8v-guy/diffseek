@@ -7,7 +7,12 @@ import fixture from '@diffseek/github/review-page/fixtures/github-pr.html?raw';
 import type { DefaultMetadata } from '../metadata/reader';
 
 import { startReviewApp } from './review-app';
-import { nextReconcile } from './test-support/review-events.support';
+import { installReviewTrace } from './test-support/redraw-trace.support';
+import { afterDomChange, nextReconcile } from './test-support/review-events.support';
+
+// Enable the browser test's write markers when the session module loads.
+vi.hoisted(() => { vi.stubEnv('MODE', 'e2e'); });
+vi.unstubAllEnvs();
 
 const emptyMetadata = { codeowners: '', attributes: '' };
 const filterAnchor = '--filter-anchor';
@@ -18,6 +23,10 @@ function viewed(value: boolean): void {
   const button = document.querySelector('#diff-app button[aria-pressed]');
   button?.setAttribute('aria-label', value ? 'Viewed' : 'Not Viewed');
   button?.setAttribute('aria-pressed', String(value));
+}
+
+function openMenu(): void {
+  document.body.insertAdjacentHTML('beforeend', '<ul role="menu" aria-label="Filter options"></ul>');
 }
 
 beforeEach(() => {
@@ -32,51 +41,62 @@ afterEach(() => {
 });
 
 describe('review session stream batching', () => {
-  it('updates a viewed toggle immediately and coalesces panel bursts', async () => {
-    const app = await startReviewApp({
-      root: document,
-      pathname: () => '/octo/repo/pull/1/changes',
-      readImmediate: async () => emptyMetadata,
-      refreshDefault: async () => ({
-        metadata: emptyMetadata,
-        cache: { files: {}, refreshedAt: 0, pulls: [], overlays: {} },
-        changed: false,
-      }),
-      readPull: async (_review, base) => ({ ...base, changed: false }),
-    });
-    let reconciles = 0;
-    document.addEventListener('diffseek-reconciled', () => {
-      reconciles += 1;
-    }, { signal: events.signal });
+  it('updates a viewed toggle immediately and coalesces panel bursts', async ({ onTestFinished }) => {
+    const row = document.getElementById('src/app.ts');
+    const panel = document.getElementById('diff-app');
+    if (!row?.parentElement || !panel) throw new Error('Missing fixture file');
+    const files = Array.from({ length: 80 }, (_, index) => `file-${index}`);
+    const fixtureName = /\bapp\b/g;
+    const rows = row.outerHTML;
+    const viewedPanel = panel.outerHTML.replace('Not Viewed', 'Viewed')
+      .replace('aria-pressed="false"', 'aria-pressed="true"');
+    row.parentElement.insertAdjacentHTML('beforeend',
+      files.map((file) => rows.replaceAll(fixtureName, file)).join(''));
+
+    const trace = installReviewTrace();
+    onTestFinished(trace.stop);
+    const app = await startFixtureReview();
+    onTestFinished(app.stop);
 
     await nextReconcile(() => viewed(true));
-    expect(reconciles).toBe(1);
-    expect(
-      document
-        .querySelector('#src\\/app\\.ts [data-diffseek-viewed-action]')
-        ?.getAttribute('aria-label'),
-    ).toBe('Unmark');
+    const toggle = document.querySelector('#src\\/app\\.ts [data-diffseek-viewed-action]');
+    expect(toggle?.getAttribute('aria-label')).toBe('Unmark');
+    await nextReconcile(openMenu);
+    const loaded = trace.read();
+    expect(loaded.reconciles).toBe(3);
+    expect(loaded.domMutations).toBeGreaterThan(0);
 
-    // Each burst costs one pass, even when it contains several panel arrivals.
-    for (let burst = 0; burst < 2; burst += 1) {
+    using frame = vi.spyOn(window, 'requestAnimationFrame');
+    using cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    const midpoint = files.length / 2;
+    for (const [burst, batch] of [files.slice(0, midpoint), files.slice(midpoint)].entries()) {
       await nextReconcile(async () => {
-        for (let index = 0; index < 5; index += 1) {
-          const region = document.createElement('div');
-          region.id = `diff-stream-${burst}-${index}`;
-          region.setAttribute('role', 'region');
-          await new Promise<void>((resolve) => {
-            const observer = new MutationObserver(() => {
-              observer.disconnect();
-              resolve();
-            });
-            observer.observe(document.body, { childList: true });
-            document.body.append(region);
+        for (const file of batch) {
+          await afterDomChange(() => document.body.insertAdjacentHTML(
+            'beforeend', viewedPanel.replaceAll(fixtureName, file),
+          ));
+          await afterDomChange(() => {
+            const line = document.createElement('span');
+            line.className = 'blob-code';
+            line.textContent = 'streamed line';
+            document.getElementById(`diff-${file}`)?.lastElementChild?.append(line);
+            line.classList.add('highlighted');
           });
         }
+        expect(frame).toHaveBeenCalledTimes(burst + 1);
       });
-      expect(reconciles).toBe(burst + 2);
+      expect(frame).toHaveBeenCalledTimes(burst + 1);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(trace.read().reconciles).toBe(loaded.reconciles + burst + 1);
     }
-    app.stop();
+    expect(document.querySelectorAll('[id^="diff-file-"][data-diffseek-filtered-out]'))
+      .toHaveLength(files.length);
+    const total = trace.read();
+    expect(total.domMutations - loaded.domMutations).toBeLessThanOrEqual(500);
+    expect(total.domMutations).toBeLessThanOrEqual(550);
+    expect(total).toMatchObject({
+      treeRebuilds: 0, panelRebuilds: 0, treeRowsRemoved: 0, panelsRemoved: 0,
+    });
   });
 
   it('leaves Reset off a cold load and inserts it when the menu closes', async () => {
@@ -210,10 +230,7 @@ describe('reconcile strategy', () => {
       reconciles.count += 1;
     }, { signal: events.signal });
     const apply = vi.spyOn(ReviewPresenter.prototype, 'apply');
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      '<ul role="menu" aria-label="Filter options"></ul>',
-    );
+    openMenu();
     const app = await startReviewApp({
       root: document,
       pathname: () => '/octo/repo/pull/1/changes',
@@ -329,12 +346,7 @@ describe('reconcile strategy', () => {
   });
 });
 
-async function openFilterPage(anchored = true): Promise<{
-  app: Awaited<ReturnType<typeof startReviewApp>>;
-  live: HTMLButtonElement;
-  icon: () => Element | null;
-  since: () => number;
-}> {
+async function openFilterPage(anchored = true) {
   document.querySelector('button[aria-label="Filter options"]')?.replaceWith(
     Object.assign(document.createElement('div'), { id: 'filter-wrap' }),
   );
@@ -346,11 +358,23 @@ async function openFilterPage(anchored = true): Promise<{
     <button id="live" style="${anchored ? filterAnchorStyle : ''}" aria-haspopup="true" aria-expanded="false" aria-labelledby="live-label"></button>`,
   );
   let writes = 0;
-  const countWrite = () => {
+  document.addEventListener('diffseek-reconciled', () => {
     writes += 1;
+  }, { signal: events.signal });
+  const app = await startFixtureReview();
+  const started = writes;
+  const live = document.getElementById('live');
+  if (!(live instanceof HTMLButtonElement)) throw new Error('missing live trigger');
+  return {
+    app,
+    live,
+    icon: () => document.querySelector('[data-diffseek="filter-button-reset"]'),
+    since: () => writes - started,
   };
-  document.addEventListener('diffseek-reconciled', countWrite, { signal: events.signal });
-  const app = await startReviewApp({
+}
+
+function startFixtureReview() {
+  return startReviewApp({
     root: document,
     pathname: () => '/octo/repo/pull/1/changes',
     readImmediate: async () => emptyMetadata,
@@ -361,13 +385,4 @@ async function openFilterPage(anchored = true): Promise<{
     }),
     readPull: async (_review, base) => ({ ...base, changed: false }),
   });
-  const started = writes;
-  const live = document.getElementById('live');
-  if (!(live instanceof HTMLButtonElement)) throw new Error('missing live trigger');
-  return {
-    app,
-    live,
-    icon: () => document.querySelector('[data-diffseek="filter-button-reset"]'),
-    since: () => writes - started,
-  };
 }
