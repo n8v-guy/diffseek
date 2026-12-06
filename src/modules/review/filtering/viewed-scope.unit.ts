@@ -27,7 +27,7 @@ function file(
     generated: options.generated === true,
     status: 'modified',
     viewed: options.viewed === true,
-    capabilities: { collapse: true, viewed: options.capability !== false },
+    capabilities: { viewed: options.capability !== false },
     labels: options.labels ?? [],
   };
 }

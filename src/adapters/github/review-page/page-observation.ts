@@ -12,6 +12,7 @@ import {
 } from '../review-view/review-ui';
 
 import {
+  changedElementsMatch,
   diffHeaderSelector,
   diffRegionElements,
   diffRegionSelector,
@@ -19,12 +20,12 @@ import {
   fileTreeItemSelector,
   fileTreeSelector,
   generatedNoticeLinkSelector,
+  labelledByAttribute,
   loadedDiffRegionSelector,
   loadingDiffRegionSelector,
 } from './page-adapter';
 
 const ariaLabelAttribute = 'aria-label';
-const labelledByAttribute = 'aria-labelledby';
 /** Above this many diff regions, watch one shared parent instead of each panel. */
 const perRegionObserverLimit = 40;
 /** Diff panels are large. Only small overlays can be an unlabelled menu shell. */
@@ -63,6 +64,10 @@ export function classifyPageMutations(
   loadedRegions: readonly Element[] = [],
 ): PageMutation | null {
   if (records.some(filterResetNeedsRepair) || records.some(isWatchedLabelRecord)) {
+    return { immediate: true };
+  }
+  // A cloned owned root carries DiffSeek's attributes, but loses its listeners.
+  if (records.some((record) => record.type === 'childList' && isFilterMenuElement(record.target))) {
     return { immediate: true };
   }
   const native = records.filter(isNativeMutation);
@@ -293,13 +298,5 @@ function isFilterMenuElement(node: Node): boolean {
     node.getAttribute('role') === 'menu' &&
     (node.getAttribute(ariaLabelAttribute) === filterOptionsLabel ||
       node.hasAttribute(labelledByAttribute))
-  );
-}
-
-function changedElementsMatch(record: MutationRecord, selector: string): boolean {
-  if (record.type !== 'childList') return false;
-  return [...record.addedNodes, ...record.removedNodes].some(
-    (node) => node instanceof Element &&
-      (node.matches(selector) || node.querySelector(selector) != null),
   );
 }

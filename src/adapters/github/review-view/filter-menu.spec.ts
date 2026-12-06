@@ -1,10 +1,22 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { emptyFacetExclusions } from '@diffseek/review';
+import { emptyFacetExclusions, planView } from '@diffseek/review';
 import type { FileRecord, FilterState } from '@diffseek/review';
 
-import { mountFilterMenu } from './filter-menu';
+import { mountFilterMenu as mount } from './filter-menu';
+
+function mountFilterMenu(
+  element: HTMLElement,
+  options: Parameters<typeof mount>[2] & {
+    files: FileRecord[];
+    countsSettling?: boolean;
+    generatedDefaultBusy?: boolean;
+  },
+): void {
+  const plan = planView({ ...options, filterablePaths: new Set(options.files.map(({ path }) => path)) });
+  mount(element, plan.menu, options);
+}
 
 function fileAt(index: number): FileRecord {
   const record = files[index];
@@ -21,7 +33,7 @@ const files: FileRecord[] = [
     generated: false,
     status: 'modified',
     viewed: false,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'groups', value: 'Tests' },
       { facet: 'owners', value: '@owner' },
@@ -38,7 +50,7 @@ const files: FileRecord[] = [
     generated: true,
     status: 'added',
     viewed: true,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'viewed', value: 'true' },
       { facet: 'groups', value: 'Docs' },
@@ -56,7 +68,7 @@ const files: FileRecord[] = [
     generated: false,
     status: 'modified',
     viewed: false,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'owners', value: 'Unmapped' },
       { facet: 'generated', value: 'false' },
@@ -97,6 +109,8 @@ function menu(): HTMLElement {
   if (!element) throw new Error('Missing menu fixture');
   return element;
 }
+
+const clearFilters = 'Clear filters';
 
 describe('mountFilterMenu', () => {
   it('owns the menu contents while retaining hidden native items', () => {
@@ -165,7 +179,7 @@ describe('mountFilterMenu', () => {
   it('clears an active native filter before taking over', () => {
     const element = menu();
     const clear = document.createElement('button');
-    clear.textContent = 'Clear filters';
+    clear.textContent = clearFilters;
     const onClear = vi.fn();
     clear.addEventListener('click', onClear);
     element.append(clear);
@@ -662,7 +676,7 @@ describe('filter menu in-place patch', () => {
     expect(mutations).toEqual([]);
   });
 
-  it('updates counts and viewed actions without replacing the menu root', () => {
+  it('patches counts and viewed actions when a native Clear filters row appears', () => {
     const element = menu();
     const state = filters();
     const onViewed = vi.fn();
@@ -678,6 +692,11 @@ describe('filter menu in-place patch', () => {
     );
     expect(statusCount?.textContent).toContain('2/2');
 
+    const clear = document.createElement('button');
+    clear.textContent = clearFilters;
+    clear.addEventListener('click', () => clear.remove());
+    element.append(clear);
+    state.get('viewed')?.add('true');
     const nextFiles = files.map((file): FileRecord =>
       file.path === 'src/app.test.ts'
         ? {
@@ -698,11 +717,9 @@ describe('filter menu in-place patch', () => {
     });
 
     expect(element.querySelector('[data-diffseek="filters"]')).toBe(root);
-    expect(
-      element.querySelector(
-        '[data-diffseek-menu-count-action][data-viewed-facet="statuses"][data-viewed-value="modified"]',
-      )?.textContent,
-    ).toContain('2/2');
+    expect(statusCount?.textContent).toBe('1/2');
+    expect(clear.parentElement).toBe(element);
+    expect(clear.hidden).toBe(true);
     element
       .querySelector<HTMLButtonElement>(
         '[data-diffseek-menu-count-action][data-viewed-facet="statuses"][data-viewed-value="modified"]',
@@ -808,7 +825,7 @@ describe('generated default busy row', () => {
       {
         ...fileAt(1),
         viewed: false,
-        capabilities: { collapse: true, viewed: true },
+        capabilities: { viewed: true },
         labels: fileAt(1).labels.filter((label) => label.facet !== 'viewed'),
       },
     ];

@@ -26,11 +26,7 @@ describe('ViewedActionExecutor', () => {
           started();
         }),
     );
-    const markFiles = vi.fn().mockResolvedValue({
-      requested: 1,
-      completed: ['src/app.ts'],
-      failed: [],
-    });
+    const markFile = vi.fn().mockResolvedValue(true);
     const executor = new ViewedActionExecutor({
       current: () => ({
         reviewKey: 'octo/repo#1',
@@ -38,7 +34,7 @@ describe('ViewedActionExecutor', () => {
         snapshot,
       }),
       beforeExecute,
-      markFiles,
+      markFile,
     });
 
     const result = executor.enqueue({
@@ -50,11 +46,11 @@ describe('ViewedActionExecutor', () => {
     await executeStarted;
     expect(beforeExecute).toHaveBeenCalledOnce();
 
-    expect(markFiles).not.toHaveBeenCalled();
+    expect(markFile).not.toHaveBeenCalled();
     painted?.();
     await result;
 
-    expect(markFiles).toHaveBeenCalledOnce();
+    expect(markFile).toHaveBeenCalledOnce();
   });
 
   it('preserves opposing command order while GitHub commits asynchronously', async () => {
@@ -86,8 +82,8 @@ describe('ViewedActionExecutor', () => {
           ? { reviewKey: 'octo/repo#1', generation: 0, snapshot }
           : null;
       },
-      markFiles: (snapshot, paths, viewed) =>
-        markViewed(snapshot, paths, viewed, { timeoutMs: 50 }),
+      markFile: (snapshot, path, viewed) =>
+        markViewed(snapshot, path, viewed, { timeoutMs: 50 }),
     });
     const mark = executor.enqueue({
       reviewKey: 'octo/repo#1',
@@ -124,14 +120,10 @@ describe('ViewedActionExecutor', () => {
     const firstCall = new Promise<void>((resolve) => {
       firstCalled = resolve;
     });
-    const markFiles = vi.fn(async (_snapshot, paths: string[]) => {
+    const markFile = vi.fn(async (_snapshot, path: string) => {
       firstCalled();
-      if (paths[0] === 'src/app.ts') await firstPending;
-      return {
-        requested: paths.length,
-        completed: paths,
-        failed: [],
-      };
+      if (path === 'src/app.ts') await firstPending;
+      return true;
     });
     const executor = new ViewedActionExecutor({
       current: () => ({
@@ -139,7 +131,7 @@ describe('ViewedActionExecutor', () => {
         generation: 0,
         snapshot,
       }),
-      markFiles,
+      markFile,
     });
     const result = executor.enqueue({
       reviewKey: 'octo/repo#1',
@@ -148,7 +140,7 @@ describe('ViewedActionExecutor', () => {
       paths: ['src/app.ts', 'src/new.ts'],
     });
     await firstCall;
-    expect(markFiles).toHaveBeenCalledOnce();
+    expect(markFile).toHaveBeenCalledOnce();
 
     executor.invalidate('src/new.ts');
     finishFirst?.();
@@ -158,7 +150,29 @@ describe('ViewedActionExecutor', () => {
       completed: ['src/app.ts'],
       failed: [],
     });
-    expect(markFiles).toHaveBeenCalledOnce();
+    expect(markFile).toHaveBeenCalledOnce();
+  });
+
+  it('continues a batch after a file loses its native control', async () => {
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
+    snapshot.viewedControl('src/app.ts')?.remove();
+    const next = snapshot.viewedControl('src/new.ts');
+    next?.addEventListener('click', () => {
+      next.setAttribute('aria-pressed', 'true');
+      next.setAttribute('aria-label', 'Viewed');
+    });
+    const reviewKey = 'octo/repo#1';
+    const executor = new ViewedActionExecutor({
+      current: () => ({ reviewKey, generation: 0, snapshot }),
+    });
+
+    await expect(executor.enqueue({
+      reviewKey, generation: 0, viewed: true, paths: ['src/app.ts', 'src/new.ts'],
+    })).resolves.toEqual({
+      requested: 2, completed: ['src/new.ts'], failed: ['src/app.ts'],
+    });
+    expect(next?.getAttribute('aria-label')).toBe('Viewed');
   });
 
   it('cancels an active command and drops commands already queued behind it', async () => {
@@ -170,18 +184,9 @@ describe('ViewedActionExecutor', () => {
         generation: 0,
         snapshot,
       }),
-      markFiles: async (_snapshot, paths, _viewed, options) =>
+      markFile: async (_snapshot, _path, _viewed, options) =>
         new Promise((resolve) => {
-          options?.signal?.addEventListener(
-            'abort',
-            () =>
-              resolve({
-                requested: paths.length,
-                completed: [],
-                failed: [],
-              }),
-            { once: true },
-          );
+          options?.signal?.addEventListener('abort', () => resolve(false), { once: true });
         }),
     });
     const active = executor.enqueue({

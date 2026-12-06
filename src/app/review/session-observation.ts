@@ -1,7 +1,6 @@
 import type { FilterDefaults } from '@diffseek/browser';
 import {
   afterCurrentTask,
-  viewedControlState,
   type PageSnapshot,
 } from '@diffseek/github';
 import {
@@ -71,30 +70,6 @@ export function syncViewedLabels(files: FileRecord[]): void {
   }
 }
 
-export function retainNativeOwners(
-  snapshot: SupportedSnapshot,
-  observedOwners: Map<string, string[]>,
-): void {
-  for (const file of snapshot.files) {
-    if (file.owners.length > 0) {
-      observedOwners.set(file.path, file.owners);
-    } else {
-      file.owners = observedOwners.get(file.path) ?? [];
-    }
-  }
-}
-
-export function refreshViewedState(
-  snapshot: SupportedSnapshot,
-  files: readonly FileRecord[],
-): void {
-  for (const file of files) {
-    const control = snapshot.viewedControl(file.path);
-    const viewed = control ? viewedControlState(control) : null;
-    if (viewed != null) file.viewed = viewed;
-  }
-}
-
 export type PanelScheduleOptions = {
   immediate?: boolean;
   coalesce?: boolean;
@@ -106,19 +81,6 @@ export type PanelReconcileSchedule = {
   /** The queued pass runs as the next task rather than at the next frame. */
   immediate: boolean;
 };
-
-export function pageNodesChanged(
-  previousTree: Element | null,
-  tree: Element | null,
-  previousRegions: readonly Element[],
-  regions: readonly Element[],
-): boolean {
-  return (
-    previousTree !== tree ||
-    previousRegions.length !== regions.length ||
-    regions.some((region, index) => region !== previousRegions[index])
-  );
-}
 
 /**
  * Immediate passes run as the next task. Coalesced passes (streamed tree and

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { writeCache, type FilterDefaults } from '@diffseek/browser';
-import type { ActionResult, PageSnapshot } from '@diffseek/github';
+import type { PageSnapshot } from '@diffseek/github';
 import fixture from '@diffseek/github/review-page/fixtures/github-pr.html?raw';
 import type {
   MetadataFiles,
@@ -68,14 +68,6 @@ function reviewApp(
   });
 }
 
-function marked(completed: string[]) {
-  return vi.fn(async () => ({
-    requested: completed.length,
-    completed,
-    failed: [] as string[],
-  }));
-}
-
 function installNativeBehavior(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     'button[aria-label="Collapse file"], button[aria-label="Expand file"]',
@@ -102,6 +94,12 @@ function openMenu(): void {
     'beforeend',
     '<ul role="menu" aria-label="Filter options"><li role="menuitem">Native</li></ul>',
   );
+}
+
+function viewedMenuCount(): string | undefined {
+  return document.querySelector(
+    '.diffseek-menu-row:has([data-filter-kind="viewed"]) .diffseek-menu-count',
+  )?.textContent;
 }
 
 function streamTreeItem(path: string): Promise<void> {
@@ -451,6 +449,32 @@ describe('review app lifecycle', () => {
     });
     expect(filteredOut('src/app.ts')).toBe(true);
     app.stop();
+  });
+
+  it('rebinds the viewed action on a cloned row inside the same tree', async () => {
+    const app = await reviewApp();
+    const row = document.getElementById('src/app.ts');
+    const native = document.querySelector<HTMLButtonElement>(
+      '#diff-app button[aria-label="Not Viewed"]',
+    );
+    if (!row || !native) throw new Error('Missing fixture file');
+    native.addEventListener('click', () => {
+      native.setAttribute('aria-label', 'Viewed');
+      native.setAttribute('aria-pressed', 'true');
+    });
+    const replacement = row.cloneNode(true) as HTMLElement;
+    try {
+      await nextReconcile(() => row.replaceWith(replacement));
+      const action = replacement.querySelector<HTMLElement>('[data-diffseek-viewed-action]');
+      action?.click();
+      await until(() => expect(native.getAttribute('aria-pressed')).toBe('true'));
+      await until(() =>
+        expect(document.querySelector('[data-diffseek="snackbar"]')?.textContent)
+          .toBe('File marked viewed'),
+      );
+    } finally {
+      app.stop();
+    }
   });
 
   it('cleans up on partial navigation and extension invalidation', async () => {
@@ -916,7 +940,7 @@ describe('review app reuse invariants', () => {
     });
     openMenu();
     const app = await reviewApp({
-      markFiles: vi.fn(async () => {
+      markFile: vi.fn(async () => {
         throw new Error('native mark failed');
       }),
       ...metadataSource('src/generated.ts linguist-generated'),
@@ -988,9 +1012,9 @@ describe('fresh filter defaults', () => {
   it('hides generated and viewed files and turns auto-view on for a fresh install', async () => {
     await fakeBrowser.storage.local.clear();
     openMenu();
-    const markFiles = marked(['src/generated.ts']);
+    const markFile = vi.fn(async () => true);
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated'),
     });
 
@@ -1002,9 +1026,9 @@ describe('fresh filter defaults', () => {
       ).toBe('true'),
     );
     await until(() =>
-      expect(markFiles).toHaveBeenCalledWith(
+      expect(markFile).toHaveBeenCalledWith(
         expect.anything(),
-        ['src/generated.ts'],
+        'src/generated.ts',
         true,
         expect.anything(),
       ),
@@ -1030,9 +1054,9 @@ describe('fresh filter defaults', () => {
       'diffseek:filter-defaults': { hidden: ['viewed', 'generated'], viewed: [] },
     });
     openMenu();
-    const markFiles = marked(['src/generated.ts']);
+    const markFile = vi.fn(async () => true);
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated'),
     });
 
@@ -1076,7 +1100,7 @@ describe('fresh filter defaults', () => {
         .querySelector('[data-diffseek-always-read]')
         ?.getAttribute('aria-pressed'),
     ).toBe('false');
-    expect(markFiles).not.toHaveBeenCalled();
+    expect(markFile).not.toHaveBeenCalled();
 
     generated()?.click();
     generated()?.click();
@@ -1084,7 +1108,7 @@ describe('fresh filter defaults', () => {
     await until(() =>
       expect(generated()?.getAttribute('aria-checked')).toBe('true'),
     );
-    expect(markFiles).not.toHaveBeenCalled();
+    expect(markFile).not.toHaveBeenCalled();
     await until(async () =>
       expect(
         await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
@@ -1140,20 +1164,18 @@ describe('review app interactions', () => {
       nestedAttributes: { src: 'generated.ts linguist-generated=false' },
     };
     const gate = Promise.withResolvers<typeof loaded>();
-    const markFiles = vi.fn(async (_snapshot: SupportedSnapshot, paths: string[]) => ({
-      requested: paths.length, completed: paths, failed: [],
-    }));
+    const markFile = vi.fn(async (_snapshot: SupportedSnapshot, _path: string) => true);
     const app = await reviewApp({
       readImmediate: async () => root,
       readPull: () => gate.promise,
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
     });
     expect(document.querySelector('[data-diffseek="snackbar"]')).toBeNull();
-    expect(markFiles).not.toHaveBeenCalled();
+    expect(markFile).not.toHaveBeenCalled();
 
     gate.resolve(loaded);
-    await until(() => expect(markFiles).toHaveBeenCalledTimes(2));
-    expect(markFiles.mock.calls.flatMap(([, paths]) => paths))
+    await until(() => expect(markFile).toHaveBeenCalledTimes(2));
+    expect(markFile.mock.calls.map(([, path]) => path))
       .toEqual(['src/app.ts', 'src/new.ts']);
     expect(filteredOut('src/generated.ts')).toBe(false);
     app.stop();
@@ -1170,22 +1192,20 @@ describe('review app interactions', () => {
     const markGate = new Promise<void>((resolve) => {
       releaseMark = resolve;
     });
-    const markFiles = vi.fn(async (
+    const markFile = vi.fn(async (
       snapshot: SupportedSnapshot,
-      paths: string[],
+      path: string,
       viewed: boolean,
     ) => {
       await markGate;
-      for (const path of paths) {
-        const control = snapshot.viewedControl(path);
-        control?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
-        control?.setAttribute('aria-pressed', String(viewed));
-      }
-      return { requested: paths.length, completed: paths, failed: [] };
+      const control = snapshot.viewedControl(path);
+      control?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
+      control?.setAttribute('aria-pressed', String(viewed));
+      return true;
     });
     openMenu();
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated'),
     });
 
@@ -1203,9 +1223,9 @@ describe('review app interactions', () => {
         ?.getAttribute('aria-pressed'),
     ).toBe('true');
     await until(() =>
-      expect(markFiles).toHaveBeenCalledWith(
+      expect(markFile).toHaveBeenCalledWith(
         expect.anything(),
-        ['src/generated.ts'],
+        'src/generated.ts',
         true,
         expect.anything(),
       ),
@@ -1256,21 +1276,19 @@ describe('review app interactions', () => {
     await fakeBrowser.storage.local.set({
       'diffseek:filter-defaults': { hidden: [], viewed: ['generated'] },
     });
-    const markFiles = vi.fn(async (snapshot: SupportedSnapshot, paths: string[]) => {
-      for (const path of paths) {
-        snapshot.viewedControl(path)?.setAttribute('aria-label', 'Viewed');
-        snapshot.viewedControl(path)?.setAttribute('aria-pressed', 'true');
-      }
-      return { requested: paths.length, completed: paths, failed: [] };
+    const markFile = vi.fn(async (snapshot: SupportedSnapshot, path: string) => {
+      snapshot.viewedControl(path)?.setAttribute('aria-label', 'Viewed');
+      snapshot.viewedControl(path)?.setAttribute('aria-pressed', 'true');
+      return true;
     });
     const toasts = () =>
       [...document.querySelectorAll('[data-diffseek="snackbar"]')].map((toast) => toast.textContent);
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated\nsrc/late.ts linguist-generated'),
     });
     await streamTreeItem('src/late.ts');
-    await until(() => expect(markFiles).toHaveBeenCalledTimes(1));
+    await until(() => expect(markFile).toHaveBeenCalledTimes(1));
     // src/late.ts has no diff yet, so the run is not done.
     await until(() => {
       expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull();
@@ -1288,27 +1306,25 @@ describe('review app interactions', () => {
         </div>`);
     });
     await until(() => expect(toasts()).toEqual(['Auto-view: generated files marked viewed']));
-    expect(markFiles.mock.calls.map(([, paths]) => paths)).toEqual([['src/generated.ts'], ['src/late.ts']]);
+    expect(markFile.mock.calls.map(([, path]) => path)).toEqual(['src/generated.ts', 'src/late.ts']);
     app.stop();
   });
 
   it('marks generated files when auto-view turns on and stops when it turns off', async () => {
-    const markFiles = vi.fn(async (snapshot: SupportedSnapshot, paths: string[], viewed: boolean) => {
-      for (const path of paths) {
-        snapshot.viewedControl(path)?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
-        snapshot.viewedControl(path)?.setAttribute('aria-pressed', String(viewed));
-      }
-      return { requested: paths.length, completed: paths, failed: [] };
+    const markFile = vi.fn(async (snapshot: SupportedSnapshot, path: string, viewed: boolean) => {
+      snapshot.viewedControl(path)?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
+      snapshot.viewedControl(path)?.setAttribute('aria-pressed', String(viewed));
+      return true;
     });
     openMenu();
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated'),
     });
     const alwaysRead = () => document.querySelector<HTMLButtonElement>('[data-diffseek-always-read]');
     await until(() => expect(alwaysRead()).not.toBeNull());
     alwaysRead()?.click();
-    await until(() => expect(markFiles).toHaveBeenCalledWith(expect.anything(), ['src/generated.ts'], true, expect.anything()));
+    await until(() => expect(markFile).toHaveBeenCalledWith(expect.anything(), 'src/generated.ts', true, expect.anything()));
     // The auto-view batch must finish before the toggle is clicked again.
     await until(() => {
       expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull();
@@ -1325,7 +1341,7 @@ describe('review app interactions', () => {
       control?.setAttribute('aria-pressed', 'false');
     });
     expect(control?.getAttribute('aria-label')).toBe('Not Viewed');
-    expect(markFiles).toHaveBeenCalledTimes(1);
+    expect(markFile).toHaveBeenCalledTimes(1);
     app.stop();
   });
 
@@ -1399,13 +1415,9 @@ describe('review app interactions', () => {
       'afterbegin',
       '<span id="filter-options-label">Filter options</span>',
     );
-    const markFiles = vi.fn().mockResolvedValue({
-      requested: 1,
-      completed: [],
-      failed: ['src/app.ts'],
-    });
+    const markFile = vi.fn().mockResolvedValue(false);
     const app = await reviewApp({
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
     });
 
     document
@@ -1420,18 +1432,18 @@ describe('review app interactions', () => {
           ?.textContent,
       ).toBe("Couldn't mark file viewed. Try again.");
     });
-    expect(markFiles).toHaveBeenCalledOnce();
+    expect(markFile).toHaveBeenCalledOnce();
     app.stop();
   });
 
   it('suppresses a batch result from an earlier pull request', async () => {
     let path = changesPath;
-    const batch = Promise.withResolvers<ActionResult>();
-    const markFiles = vi.fn(() => batch.promise);
+    const batch = Promise.withResolvers<boolean>();
+    const markFile = vi.fn(() => batch.promise);
     using enqueue = vi.spyOn(ViewedActionExecutor.prototype, 'enqueue');
     const app = await reviewApp({
       pathname: () => path,
-      markFiles: signalled(markFiles),
+      markFile: signalled(markFile),
     });
 
     document
@@ -1439,7 +1451,7 @@ describe('review app interactions', () => {
         '#src\\/app\\.ts [data-diffseek-viewed-action]',
       )
       ?.click();
-    await until(() => expect(markFiles).toHaveBeenCalledOnce());
+    await until(() => expect(markFile).toHaveBeenCalledOnce());
     const action = enqueue.mock.results[0];
     if (action?.type !== 'return') throw new Error('Missing viewed action');
 
@@ -1447,7 +1459,7 @@ describe('review app interactions', () => {
       path = '/octo/repo/pull/2/changes';
       document.body.append(document.createElement('span'));
     });
-    batch.resolve({ requested: 1, completed: [], failed: ['src/app.ts'] });
+    batch.resolve(false);
     await action.value;
 
     expect(
@@ -1533,6 +1545,32 @@ describe('review app interactions', () => {
     app.stop();
   });
 
+  it('counts both viewed confirmations when the second click unmounts the first panel', async () => {
+    openMenu();
+    const app = await reviewApp(metadataSource('src/app.ts group=Batch\nsrc/new.ts group=Batch'));
+    const first = document.getElementById('diff-app');
+    for (const id of ['diff-app', 'diff-new']) {
+      const button = document.querySelector(`#${id} button[aria-label="Not Viewed"]`);
+      button?.addEventListener('click', () => {
+        if (id === 'diff-new') first?.remove();
+        button.setAttribute('aria-pressed', 'true');
+        button.setAttribute('aria-label', 'Viewed');
+      });
+    }
+    try {
+      await until(() => expect(viewedMenuCount()).toBe('1/1'));
+      document.querySelector<HTMLButtonElement>(
+        '[data-diffseek-menu-count-action][data-viewed-value="Batch"]',
+      )?.click();
+      await until(() => expect(document.querySelector('[data-diffseek="snackbars"]')?.textContent)
+        .toBe('All files in category marked viewed'));
+      expect(first?.isConnected).toBe(false);
+      await until(() => expect(viewedMenuCount()).toBe('3/3'));
+    } finally {
+      app.stop();
+    }
+  });
+
   it('keeps attribute-generated labels after GitHub loads the diff', async () => {
     openMenu();
     const app = await reviewApp({
@@ -1564,14 +1602,14 @@ describe('review app interactions', () => {
     panel.remove();
     panel.replaceChildren();
     panel.setAttribute('aria-label', `Loading ${path}`);
-    const markFiles = marked([path]);
+    const markFile = vi.fn(async () => true);
     const app = await reviewApp({
       ...metadataSource(`${path} linguist-generated=true`),
       readFilterDefaults: async () => ({
         hidden: new Set(['generated']),
         viewed: new Set(['generated']),
       }),
-      markFiles,
+      markFile,
     });
 
     await nextReconcile(() => {
@@ -1580,32 +1618,44 @@ describe('review app interactions', () => {
       openMenu();
     });
     expect(filteredOut(panel.id)).toBe(false);
-    expect(markFiles).not.toHaveBeenCalled();
+    expect(markFile).not.toHaveBeenCalled();
 
     await nextReconcile(() => panel.removeAttribute('aria-label'));
     expect(filteredOut(panel.id)).toBe(true);
-    await until(() => expect(markFiles).toHaveBeenCalledOnce());
-    expect(markFiles).toHaveBeenCalledWith(expect.anything(), [path], true, expect.anything());
+    await until(() => expect(markFile).toHaveBeenCalledOnce());
+    expect(markFile).toHaveBeenCalledWith(expect.anything(), path, true, expect.anything());
     app.stop();
   });
 
-  it('restores visibility and drops viewed actions when a filtered panel starts loading in place', async () => {
+  it('keeps the viewed count and row visibility in sync when a panel starts loading', async () => {
     const path = 'docs/readme.md';
     const panel = document.getElementById('diff-viewed');
     if (!panel) throw new Error('Missing viewed fixture panel');
     const viewedAction = () => document.getElementById(path)
       ?.querySelector('[data-diffseek-viewed-action]');
+    openMenu();
     const app = await reviewApp({
       readFilterDefaults: async () => ({ hidden: new Set(['viewed']), viewed: new Set() }),
     });
     expect(filteredOut(path)).toBe(true);
     expect(filteredOut(panel.id)).toBe(true);
     expect(viewedAction()).not.toBeNull();
+    await until(() => expect(viewedMenuCount()).toBe('0/1'));
 
-    panel.setAttribute('aria-label', `Loading ${path}`);
-    await until(() => expect(viewedAction()).toBeNull());
+    const label = panel.getAttribute('aria-label');
+    await nextReconcile(() => panel.setAttribute('aria-label', `Loading ${path}`));
+    expect(viewedAction()).toBeNull();
     expect(filteredOut(path)).toBe(false);
     expect(filteredOut(panel.id)).toBe(false);
+    expect(viewedMenuCount()).toBe('1/1');
+
+    await nextReconcile(() => {
+      if (label == null) panel.removeAttribute('aria-label');
+      else panel.setAttribute('aria-label', label);
+    });
+    expect(filteredOut(path)).toBe(true);
+    expect(filteredOut(panel.id)).toBe(true);
+    expect(viewedMenuCount()).toBe('0/1');
     app.stop();
   });
 

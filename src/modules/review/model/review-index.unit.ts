@@ -7,7 +7,7 @@ import type { FileRecord } from './file';
 import { ReviewIndex } from './review-index';
 
 describe('ReviewIndex', () => {
-  it('indexes exact files, folder descendants, and visible ancestors', () => {
+  it('indexes visible files and their ancestors', () => {
     const files = [
       file('src/app.ts'),
       file('src/components/button.ts'),
@@ -15,11 +15,6 @@ describe('ReviewIndex', () => {
     ];
     const index = new ReviewIndex(files);
 
-    expect(index.filesUnder('src').map(({ path }) => path)).toEqual([
-      'src/app.ts',
-      'src/components/button.ts',
-    ]);
-    expect(index.filesUnder('src/app.ts')).toEqual([files[0]]);
     expect(
       index.visibleItems(['src/components/button.ts', 'missing/file.bin']),
     ).toEqual(
@@ -87,10 +82,10 @@ describe('ReviewIndex', () => {
       );
 
       const started = performance.now();
-      const index = new ReviewIndex(files);
+      const folders = new ReviewIndex(files).folderViewed(() => true);
       const elapsed = performance.now() - started;
 
-      expect(index.filesUnder('packages')).toHaveLength(size);
+      expect(folders.get('packages')?.counted).toBe(size);
       expect(elapsed).toBeLessThan(250);
     },
   );
@@ -115,7 +110,7 @@ function labeled(
     ),
     status: 'modified',
     viewed,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: viewed
       ? [{ facet: 'viewed', value: 'true' }, ...labels.filter((label) => label.facet !== 'viewed')]
       : labels.filter((label) => label.facet !== 'viewed'),

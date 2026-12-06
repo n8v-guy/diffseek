@@ -22,8 +22,8 @@ request reviews. GitHub remains the review system and visual authority.
   viewed or generated files, optionally marking generated files viewed.
 - **Facet shortcut** — an "only" or "all" action that changes one filter facet
   without changing any other facet.
-- **Review index** — immutable descendant and ancestor lookup built from one page
-  observation.
+- **Review index** — immutable ancestor lookup for file visibility and folder
+  viewed actions, built from one page observation.
 - **Metadata level** — cached default branch or bundled assumptions, plus the
   pull request's own version of any metadata file its diff touches. The
   default-branch cache is kept for 7 days and those pull-request files for 2

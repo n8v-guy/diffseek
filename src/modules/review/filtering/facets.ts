@@ -6,7 +6,6 @@ export type { FacetExclusions };
 export type FacetDefinition = {
   facet: LabelFacet;
   heading: string;
-  native: boolean;
   label: (value: string) => string;
 };
 
@@ -14,28 +13,14 @@ export const facetDefinitions: FacetDefinition[] = [
   {
     facet: 'owners',
     heading: 'Owners',
-    native: false,
     label: (value) => (value === 'Unmapped' ? 'No owner' : value),
   },
-  { facet: 'groups', heading: 'Groups', native: false, label: identity },
-  { facet: 'languages', heading: 'Formats', native: false, label: identity },
-  {
-    facet: 'viewed',
-    heading: 'Viewed',
-    native: false,
-    label: (value) => (value === 'true' ? 'Viewed files' : 'Not viewed'),
-  },
+  { facet: 'groups', heading: 'Groups', label: identity },
+  { facet: 'languages', heading: 'Formats', label: identity },
   {
     facet: 'statuses',
     heading: 'Change status',
-    native: false,
     label: (value) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`,
-  },
-  {
-    facet: 'generated',
-    heading: 'Generated',
-    native: false,
-    label: (value) => (value === 'true' ? 'Generated' : 'Not generated'),
   },
 ];
 
@@ -59,20 +44,11 @@ export function matchesFacets(
 
 export function facetChoices(
   facet: LabelFacet,
-  labelSets: FileLabel[][],
-  excluded: FacetExclusions,
+  groups: ReadonlyMap<string, { order: number }> | undefined,
+  excluded: ReadonlySet<string> | undefined,
 ): string[] {
-  const sortGroup = new Map<string, number>();
-  for (const label of labelSets.flat()) {
-    if (label.facet !== facet) continue;
-    const group = facetSortGroup(facet, label);
-    const previous = sortGroup.get(label.value);
-    sortGroup.set(
-      label.value,
-      previous == null ? group : Math.min(previous, group),
-    );
-  }
-  for (const value of excluded.get(facet) ?? []) {
+  const sortGroup = new Map([...groups ?? []].map(([value, row]) => [value, row.order]));
+  for (const value of excluded ?? []) {
     if (!sortGroup.has(value)) {
       sortGroup.set(value, isFallbackFacetValue(facet, value) ? 2 : 0);
     }
@@ -93,7 +69,7 @@ function textOrder(left: string, right: string): number {
   return 0;
 }
 
-function facetSortGroup(facet: LabelFacet, label: FileLabel): number {
+export function facetSortGroup(facet: LabelFacet, label: FileLabel): number {
   if (isFallbackFacetValue(facet, label.value)) return 2;
   if (facet === 'languages' && !label.fromLinguistLanguage) return 1;
   return 0;

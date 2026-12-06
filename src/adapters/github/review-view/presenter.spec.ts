@@ -1,15 +1,27 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { emptyFacetExclusions } from '@diffseek/review';
+import { emptyFacetExclusions, planView } from '@diffseek/review';
 import type { FilterState } from '@diffseek/review';
 
 import fixture from '../review-page/fixtures/github-pr.html?raw';
-import { scanPage } from '../review-page/page-adapter';
+import { scanPage, type PageSnapshot } from '../review-page/page-adapter';
 
 import { ReviewPresenter } from './presenter';
 
 const filters = (): FilterState => emptyFacetExclusions();
+
+function apply(
+  presenter: ReviewPresenter,
+  snapshot: Extract<PageSnapshot, { supported: true }>,
+  state: FilterState,
+): void {
+  const plan = planView({
+    files: snapshot.files, filters: state, filterablePaths: snapshot.filterablePaths,
+    unavailablePaths: snapshot.unavailable.keys(),
+  });
+  presenter.apply(snapshot, plan.page);
+}
 
 function excludingConfig() {
   const snapshot = scanPage(document);
@@ -47,7 +59,7 @@ describe('ReviewPresenter', () => {
     const state = filters();
     state.get('viewed')?.add('true');
 
-    new ReviewPresenter().apply(snapshot, state);
+    apply(new ReviewPresenter(), snapshot, state);
 
     expect(filteredOut('docs/readme.md')).toBe(true);
     expect(filteredOut('docs')).toBe(true);
@@ -63,7 +75,7 @@ describe('ReviewPresenter', () => {
 
     const state = filters();
     state.get('groups')?.add('Docs');
-    new ReviewPresenter().apply(snapshot, state);
+    apply(new ReviewPresenter(), snapshot, state);
 
     expect(filteredOut('src/app.ts')).toBe(false);
     expect(filteredOut('docs/readme.md')).toBe(true);
@@ -78,7 +90,7 @@ describe('ReviewPresenter', () => {
     collapse?.addEventListener('click', click);
     const { snapshot, state, presenter } = excludingConfig();
 
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     expect(
       document.getElementById('diff-config')?.dataset.diffseekFilteredOut,
     ).toBe('true');
@@ -92,7 +104,7 @@ describe('ReviewPresenter', () => {
 
   it('removes its attribute on teardown and leaves GitHub hidden rows alone', () => {
     const { snapshot, state, presenter } = excludingConfig();
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     // GitHub hides a row on its own after the pass.
     const native = document.getElementById('src/app.ts');
     if (native) native.hidden = true;
@@ -109,7 +121,7 @@ describe('ReviewPresenter', () => {
       ?.remove();
     const { snapshot, state, presenter } = excludingConfig();
 
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
 
     expect(filteredOut('config/app.json')).toBe(true);
     expect(
@@ -125,7 +137,7 @@ describe('ReviewPresenter', () => {
     const panel = document.getElementById('diff-config');
     if (!panel) throw new Error('Missing fixture panel');
     const { snapshot, state, presenter } = excludingConfig();
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     expect(filteredOut('config/app.json')).toBe(true);
     expect(filteredOut('config')).toBe(true);
 
@@ -135,13 +147,13 @@ describe('ReviewPresenter', () => {
     loading.setAttribute('aria-label', 'Loading config/app.json');
     panel.replaceWith(loading);
 
-    presenter.apply(excludingConfig().snapshot, state);
+    apply(presenter, excludingConfig().snapshot, state);
     expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
     expect(filteredOut('config/app.json')).toBe(false);
     expect(filteredOut('config')).toBe(false);
 
     loading.after(panel);
-    presenter.apply(excludingConfig().snapshot, state);
+    apply(presenter, excludingConfig().snapshot, state);
     expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
     expect(panel.dataset.diffseekFilteredOut).toBe('true');
     expect(filteredOut('config/app.json')).toBe(true);
@@ -150,11 +162,11 @@ describe('ReviewPresenter', () => {
 
   it('does not rewrite visibility on unchanged panels or tree rows', () => {
     const { snapshot, state, presenter } = excludingConfig();
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     const observer = new MutationObserver(() => {});
     observer.observe(document.body, { attributes: true, subtree: true });
 
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     const mutations = observer.takeRecords();
     observer.disconnect();
 
@@ -168,7 +180,7 @@ describe('ReviewPresenter', () => {
       ?.setAttribute('href', '#diff-');
     const { snapshot, state, presenter } = excludingConfig();
 
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
 
     expect(snapshot.unavailable.get('docs/readme.md')).toBe('Invalid diff anchor');
     expect(filteredOut('docs/readme.md')).toBe(false);
@@ -177,25 +189,25 @@ describe('ReviewPresenter', () => {
 
   it('clears the marker on a tree that was detached before teardown', () => {
     const { snapshot, state, presenter } = excludingConfig();
-    presenter.apply(snapshot, state);
-    const tree = snapshot.tree();
-    const host = tree?.parentElement;
+    apply(presenter, snapshot, state);
+    const tree = snapshot.tree;
+    const host = tree.parentElement;
     expect(filteredOut('config/app.json')).toBe(true);
-    tree?.remove();
+    tree.remove();
     presenter.reset(document);
-    if (tree) host?.append(tree);
+    host?.append(tree);
     expect(filteredOut('config/app.json')).toBe(false);
   });
 
   it('shows a tree row again when its panel is no longer unique', () => {
     const { snapshot, state, presenter } = excludingConfig();
-    presenter.apply(snapshot, state);
+    apply(presenter, snapshot, state);
     expect(filteredOut('config/app.json')).toBe(true);
     const region = document.getElementById('diff-config');
     region?.after(region.cloneNode(true));
     const next = scanPage(document);
     if (!next.supported) throw new Error(next.reason);
-    presenter.apply(next, filters());
+    apply(presenter, next, filters());
     expect(filteredOut('config/app.json')).toBe(false);
   });
 });

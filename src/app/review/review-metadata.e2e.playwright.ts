@@ -172,9 +172,9 @@ test('hides nested generated files across streamed paths and cached revisits', a
     });
     await page.goto('https://github.com/octo/repo/pull/430/changes');
     await page.getByLabel('Filter options').click();
-    const generatedCount = page.locator(
-      '.diffseek-menu-row:has([data-filter-kind="generated"][data-filter-value="true"]) .diffseek-menu-count',
-    );
+    const generatedCountSelector =
+      '.diffseek-menu-row:has([data-filter-kind="generated"][data-filter-value="true"]) .diffseek-menu-count';
+    const generatedCount = page.locator(generatedCountSelector);
     await expect(generatedCount).toHaveText('0/2');
     await expect(page.locator(`[role="treeitem"][id="${generatedPath}"]`))
       .toHaveAttribute('data-diffseek-filtered-out', 'true');
@@ -193,6 +193,14 @@ test('hides nested generated files across streamed paths and cached revisits', a
           <div class="tree-item-visual" aria-hidden="true"><svg class="octicon octicon-file-added"></svg></div>
           <a href="#diff-streamed">new.json</a>
         </li>`);
+    }, streamedPath);
+    await untilDom(page, {
+      kind: 'text', selector: generatedCountSelector, pattern: '^1/3$',
+    }, 5_000, 'streamed generated file counted before its panel mounts');
+    const streamedRow = page.locator(`[role="treeitem"][id="${streamedPath}"]`);
+    await expect(streamedRow).toBeVisible();
+
+    await page.evaluate((path) => {
       document.body.insertAdjacentHTML('beforeend', `
         <div id="diff-streamed" role="region">
           <div data-diff-header-wrapper="true">
@@ -203,8 +211,7 @@ test('hides nested generated files across streamed paths and cached revisits', a
         </div>`);
     }, streamedPath);
     await expect(generatedCount).toHaveText('0/3');
-    await expect(page.locator(`[role="treeitem"][id="${streamedPath}"]`))
-      .toHaveAttribute('data-diffseek-filtered-out', 'true');
+    await expect(streamedRow).toHaveAttribute('data-diffseek-filtered-out', 'true');
     await expect(page.locator('#diff-streamed'))
       .toHaveAttribute('data-diffseek-filtered-out', 'true');
 

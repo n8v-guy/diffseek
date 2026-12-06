@@ -10,15 +10,9 @@ export { handleRawFileMessage } from './repository-content/raw-file-background';
 export { readRawFile } from './repository-content/raw-file-client';
 export type { RawFileRequest, RawFileResult } from './repository-content/raw-file';
 export {
-  bindSnapshot,
-  diffRegionElements,
   diffRegionSelector,
-  fileTreeElement,
-  refreshObservedFiles,
-  regionStructureKey,
+  pageNodesChanged,
   scanPage,
-  treeStructureKey,
-  viewedControlState,
   type PageSnapshot,
 } from './review-page/page-adapter';
 export {
@@ -34,7 +28,7 @@ export {
   type ViewedTarget,
 } from './review-page/viewed-actions';
 export { syncFilterReset } from './review-view/filter-button-reset';
-export { mountFilterMenu } from './review-view/filter-menu';
+export { menuNeedsRepair, mountFilterMenu } from './review-view/filter-menu';
 export { ReviewPresenter } from './review-view/presenter';
 export {
   afterCurrentTask,
@@ -42,7 +36,6 @@ export {
   autoViewNotice,
   dismissSnackbar,
   filterMenus,
-  menuNeedsRemount,
   removeInjected,
   removeUnavailable,
   showAlwaysRead,

@@ -1,90 +1,145 @@
-import type { FileLabel } from '../classification/label';
+import type { LabelFacet } from '../classification/labels';
+import { projectFacets } from '../filtering/facet-projection';
+import {
+  facetChoices,
+  facetDefinitions,
+  isFallbackFacetValue,
+  matchesFacets,
+} from '../filtering/facets';
+import {
+  emptyCountBucket,
+  includeCountedFiles,
+  viewedScope,
+  type ViewedScope,
+} from '../filtering/viewed-scope';
 import type { FileRecord, FilterState } from '../model/file';
+import { ReviewIndex } from '../model/review-index';
 
-export type ViewInputs = {
+type ViewInputs = {
   files: readonly FileRecord[];
+  filterablePaths: ReadonlySet<string>;
+  unavailablePaths?: Iterable<string>;
   filters: FilterState;
-  filterDefaults: {
-    hidden: ReadonlySet<string>;
-    viewed: ReadonlySet<string>;
-  };
-  generatedDefaultBusy: boolean;
-  countsSettling: boolean;
+  filterDefaults?: { hidden: ReadonlySet<string>; viewed: ReadonlySet<string> };
+  generatedDefaultBusy?: boolean;
+  countsSettling?: boolean;
 };
 
-/**
- * What each surface shows, as comparable values. `page` covers the tree rows,
- * diff panels, and viewed circles; `menu` covers everything the filter menu
- * shows, which includes `page`.
- */
-export type ViewPlan = {
-  readonly page: string;
-  readonly menu: string;
+export type PagePlan = {
+  hiddenPaths: string[];
+  visibleItems: string[];
+  actions: [string, ViewedScope & { target: 'file' | 'folder' }][];
 };
 
-export type ViewChange = { page: boolean; menu: boolean };
+export type MenuRow = ViewedScope & {
+  facet: LabelFacet;
+  value: string;
+  label: string;
+  count: string;
+  checked: 'true' | 'false' | 'mixed';
+  autoView?: boolean;
+  disabled?: boolean;
+};
 
-const pageFields = ['path', 'labels', 'viewed', 'capabilities'] as const satisfies readonly (keyof FileRecord)[];
+type MenuSection = { heading?: string; all?: boolean; rows: MenuRow[] };
+export type MenuPlan = { reset: boolean; sections: MenuSection[] };
+export type ViewPlan = { page: PagePlan; menu: MenuPlan };
 
-/** Pure: the same inputs always give the same plan, and inputs are only read. */
 export function planView(inputs: ViewInputs): ViewPlan {
-  const filters = [...inputs.filters.entries()]
-    .map(([facet, values]) => `${facet}:${sortedList(values)}`)
-    .join('|');
-  const files = inputs.files.map(projectFile);
-  const page = [filters, ...files.map((file) => pageFields.map((field) => file[field]).join('\0'))];
-  const menu = [
-    ...page,
-    `hidden:${sortedList(inputs.filterDefaults.hidden)}`,
-    `viewed:${sortedList(inputs.filterDefaults.viewed)}`,
-    flag(inputs.generatedDefaultBusy),
-    flag(inputs.countsSettling),
-    ...files.map((file) => Object.values(file).join('\0')),
-  ];
-  return { page: page.join('\n'), menu: menu.join('\n') };
+  const { files, filters, filterablePaths, unavailablePaths = [] } = inputs;
+  const hidden = new Set<string>();
+  const visible = [...unavailablePaths];
+  for (const file of files) {
+    if (filterablePaths.has(file.path) && !matchesFacets(file.labels, filters)) hidden.add(file.path);
+    else visible.push(file.path);
+  }
+  const index = new ReviewIndex(files);
+  const counted = new Set(files.filter(includeCountedFiles(filters)));
+  const actions: PagePlan['actions'] = [];
+  for (const { path, viewed } of counted) {
+    actions.push([path, { counted: 1, viewedCount: Number(viewed), paths: [path], target: 'file' }]);
+  }
+  for (const [path, bucket] of index.folderViewed((file) => counted.has(file))) {
+    actions.push([path, { ...viewedScope(bucket), target: 'folder' }]);
+  }
+  return {
+    page: { hiddenPaths: [...hidden], visibleItems: [...index.visibleItems(visible)], actions },
+    menu: planMenu(inputs, hidden),
+  };
 }
 
-/** A surface needs writing only when its plan differs from the applied one. */
 export function changedSurfaces(
   applied: ViewPlan | null,
   next: ViewPlan,
-): ViewChange {
-  return { page: applied?.page !== next.page, menu: applied?.menu !== next.menu };
-}
-
-function sortedList(values: ReadonlySet<string>): string {
-  return [...values].sort((left, right) => left.localeCompare(right)).join(',');
-}
-
-/** A new FileRecord or FileLabel field left out of these maps is a type error. */
-function projectFile(file: FileRecord): Record<keyof FileRecord, string> {
-  const capabilities = {
-    collapse: flag(file.capabilities.collapse),
-    viewed: flag(file.capabilities.viewed),
-  } satisfies Record<keyof FileRecord['capabilities'], string>;
+): { page: boolean; menu: boolean } {
   return {
-    anchor: file.anchor,
-    capabilities: Object.values(capabilities).join('\0'),
-    extension: file.extension ?? '',
-    generated: flag(file.generated),
-    generatedOnPage: flag(file.generatedOnPage === true),
-    labels: file.labels.map(projectLabel).join(','),
-    owners: file.owners.join(','),
-    path: file.path,
-    status: file.status,
-    viewed: flag(file.viewed),
+    page: JSON.stringify(applied?.page) !== JSON.stringify(next.page),
+    menu: JSON.stringify(applied?.menu) !== JSON.stringify(next.menu),
   };
 }
 
-function projectLabel(label: FileLabel): string {
-  const parts = {
-    facet: label.facet,
-    fromLinguistLanguage: flag(label.fromLinguistLanguage ?? false),
-    value: label.value,
-  } satisfies Record<keyof FileLabel, string>;
-  return Object.values(parts).join('=');
+export function hasTransientExclusions(
+  filters: FilterState,
+  defaults: ViewInputs['filterDefaults'],
+): boolean {
+  for (const [facet, values] of filters) {
+    for (const value of values) {
+      if (!(value === 'true' && (facet === 'viewed' || facet === 'generated') && defaults?.hidden.has(facet))) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
-function flag(value: boolean): string {
-  return value ? '1' : '0';
+function planMenu(
+  { files, filters, filterDefaults, generatedDefaultBusy, countsSettling }: ViewInputs,
+  hidden: ReadonlySet<string>,
+): MenuPlan {
+  const facets = projectFacets(files, hidden);
+  function row(facet: LabelFacet, value: string, label: string): MenuRow {
+    const bucket = facets.get(facet)?.get(value);
+    const remembered = (facet === 'viewed' || facet === 'generated') && filterDefaults?.hidden.has(facet);
+    const checked = filters.get(facet)?.has(value) ? 'false' : 'true';
+    return {
+      ...viewedScope(bucket?.viewed ?? emptyCountBucket()),
+      facet, value, label,
+      count: countsSettling ? '…' : `${bucket?.visible ?? 0}/${bucket?.total ?? 0}`,
+      checked: remembered ? 'mixed' : checked,
+    };
+  }
+  const sections: MenuSection[] = [{ rows: [row('viewed', 'true', 'Viewed files')] }];
+  if (facets.get('generated')?.has('true')) {
+    sections.push({
+      rows: [{
+        ...row('generated', 'true', 'Generated files'),
+        ...(filterDefaults && { autoView: filterDefaults.viewed.has('generated') }),
+        ...(generatedDefaultBusy && { disabled: true }),
+      }],
+    });
+  }
+  for (const { facet, heading, label } of facetDefinitions) {
+    const excluded = filters.get(facet);
+    const values = facetChoices(facet, facets.get(facet), excluded);
+    const [first, second] = values;
+    if (first === undefined || (second === undefined && isFallbackFacetValue(facet, first))) continue;
+    const prefix = facet === 'owners' ? sharedOwnerPrefix(values) : '';
+    sections.push({
+      heading,
+      all: (excluded?.size ?? 0) > 0,
+      rows: values.map((value) => {
+        const name = label(value);
+        return row(facet, value, name.startsWith(prefix) ? name.slice(prefix.length) : name);
+      }),
+    });
+  }
+  return { reset: hasTransientExclusions(filters, filterDefaults), sections };
+}
+
+function sharedOwnerPrefix(values: string[]): string {
+  const owners = values.filter((value) => value !== 'Unmapped');
+  const prefix = owners[0]?.match(/^(@[^/]+\/).+$/)?.[1];
+  return prefix && owners.length > 1 &&
+    owners.every((owner) => owner.startsWith(prefix) && owner.length > prefix.length)
+    ? prefix : '';
 }

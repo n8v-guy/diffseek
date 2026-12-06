@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FileRecord } from '../model/file';
+import { planView } from '../session/view-plan';
 
-import { projectFacet } from './facet-projection';
 import { emptyFacetExclusions } from './facets';
+
+function projectFacet(
+  facet: FileRecord['labels'][number]['facet'],
+  files: FileRecord[],
+  filters: Parameters<typeof planView>[0]['filters'],
+) {
+  const { menu } = planView({ files, filters, filterablePaths: new Set(files.map(({ path }) => path)) });
+  return new Map(menu.sections.flatMap(({ rows }) => rows)
+    .filter((row) => row.facet === facet)
+    .map((row) => [row.value, row]));
+}
 
 function file(
   path: string,
@@ -18,7 +29,7 @@ function file(
     generated: false,
     status: 'modified',
     viewed,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels,
   };
 }
@@ -42,21 +53,17 @@ describe('projectFacet', () => {
     const filters = emptyFacetExclusions();
     filters.get('groups')?.add('Tests');
 
-    expect(projectFacet('owners', files, filters).get('@org/backend')).toEqual({
+    expect(projectFacet('owners', files, filters).get('@org/backend')).toMatchObject({
       counted: 2,
       paths: ['src/app.ts'],
-      total: 2,
+      count: '1/2',
       viewedCount: 1,
-      viewedState: 'partial',
-      visible: 1,
     });
-    expect(projectFacet('groups', files, filters).get('Tests')).toEqual({
+    expect(projectFacet('groups', files, filters).get('Tests')).toMatchObject({
       counted: 1,
       paths: ['src/app.test.ts'],
-      total: 1,
+      count: '0/1',
       viewedCount: 1,
-      viewedState: 'filled',
-      visible: 0,
     });
   });
 
@@ -72,15 +79,14 @@ describe('projectFacet', () => {
       counted: 2,
       paths: ['src/second.ts'],
       viewedCount: 1,
-      viewedState: 'partial',
-      visible: 2,
+      count: '2/2',
     });
   });
 
   it('omits capability-less stubs from viewed action paths', () => {
     const stub: FileRecord = {
       ...file('src/stub.ts', [{ facet: 'generated', value: 'true' }]),
-      capabilities: { collapse: false, viewed: false },
+      capabilities: { viewed: false },
     };
     const ready = file('src/ready.ts', [{ facet: 'generated', value: 'true' }]);
 
@@ -91,10 +97,8 @@ describe('projectFacet', () => {
     ).toMatchObject({
       counted: 1,
       paths: ['src/ready.ts'],
-      total: 2,
+      count: '2/2',
       viewedCount: 0,
-      viewedState: 'empty',
-      visible: 2,
     });
   });
 
@@ -127,13 +131,11 @@ describe('projectFacet', () => {
     filters.get('viewed')?.add('true');
     filters.get('statuses')?.add('added');
 
-    expect(projectFacet('groups', files, filters).get('Code')).toEqual({
+    expect(projectFacet('groups', files, filters).get('Code')).toMatchObject({
       counted: 3,
       paths: ['src/visible.ts'],
-      total: 3,
+      count: '1/3',
       viewedCount: 2,
-      viewedState: 'partial',
-      visible: 1,
     });
   });
 
@@ -163,8 +165,7 @@ describe('projectFacet', () => {
       counted: 2,
       paths: ['src/hidden-viewed.ts', 'src/also-viewed.ts'],
       viewedCount: 2,
-      viewedState: 'filled',
-      visible: 0,
+      count: '0/2',
     });
   });
 
@@ -193,20 +194,17 @@ describe('projectFacet', () => {
     filters.get('viewed')?.add('true');
     filters.get('owners')?.add('@other');
 
-    expect(projectFacet('generated', files, filters).get('true')).toEqual({
+    expect(projectFacet('generated', files, filters).get('true')).toMatchObject({
       counted: 3,
       paths: ['src/gen-unread.ts', 'src/gen-other.ts'],
-      total: 3,
+      count: '0/3',
       viewedCount: 1,
-      viewedState: 'partial',
-      visible: 0,
     });
     expect(projectFacet('owners', files, filters).get('@org')).toMatchObject({
       counted: 2,
       paths: ['src/gen-unread.ts'],
       viewedCount: 1,
-      viewedState: 'partial',
-      visible: 0,
+      count: '0/2',
     });
   });
 });

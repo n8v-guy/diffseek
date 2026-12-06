@@ -7,23 +7,10 @@ import {
 import type { FileRecord } from './file';
 
 export class ReviewIndex {
-  private readonly descendants = new Map<string, FileRecord[]>();
-
-  private readonly files: readonly FileRecord[];
+  private readonly entries: Map<string, { file: FileRecord; items: string[] }>;
 
   constructor(files: readonly FileRecord[]) {
-    this.files = files;
-    for (const file of files) {
-      for (const item of ancestors(file.path)) {
-        const matches = this.descendants.get(item) ?? [];
-        matches.push(file);
-        this.descendants.set(item, matches);
-      }
-    }
-  }
-
-  filesUnder(item: string): readonly FileRecord[] {
-    return this.descendants.get(item) ?? [];
+    this.entries = new Map(files.map((file) => [file.path, { file, items: ancestors(file.path) }]));
   }
 
   /**
@@ -32,11 +19,9 @@ export class ReviewIndex {
    */
   folderViewed(include: (file: FileRecord) => boolean): Map<string, CountBucket> {
     const totals = new Map<string, CountBucket>();
-    for (const file of this.files) {
+    for (const { file, items } of this.entries.values()) {
       if (!include(file)) continue;
-      const segments = file.path.split('/');
-      for (let depth = 1; depth < segments.length; depth += 1) {
-        const folder = segments.slice(0, depth).join('/');
+      for (const folder of items.slice(0, -1)) {
         let bucket = totals.get(folder);
         if (!bucket) {
           bucket = emptyCountBucket();
@@ -51,7 +36,7 @@ export class ReviewIndex {
   visibleItems(paths: Iterable<string>): Set<string> {
     const visible = new Set<string>();
     for (const path of paths) {
-      for (const item of ancestors(path)) visible.add(item);
+      for (const item of this.entries.get(path)?.items ?? ancestors(path)) visible.add(item);
     }
     return visible;
   }

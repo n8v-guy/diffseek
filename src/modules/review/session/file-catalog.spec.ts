@@ -13,7 +13,7 @@ function file(path: string, viewed = false): FileRecord {
     generated: false,
     status: 'modified',
     viewed,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [],
   };
 }
@@ -60,7 +60,7 @@ describe('FileCatalog', () => {
       {
         ...file('src/generated.ts'),
         viewed: false,
-        capabilities: { collapse: false, viewed: false },
+        capabilities: { viewed: false },
         owners: [],
         labels: [],
       },
@@ -70,7 +70,7 @@ describe('FileCatalog', () => {
       generated: true,
       viewed: true,
       owners: ['@octo'],
-      capabilities: { collapse: false, viewed: false },
+      capabilities: { viewed: false },
       labels: [
         { facet: 'generated', value: 'true' },
         { facet: 'viewed', value: 'true' },

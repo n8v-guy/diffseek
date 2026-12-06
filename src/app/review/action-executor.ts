@@ -11,7 +11,6 @@ export type ViewedCommand = {
   generation: number;
   viewed: boolean;
   paths: string[];
-  onProgress?: (completed: number, requested: number) => void;
 };
 
 type CurrentReviewState = {
@@ -23,7 +22,8 @@ type CurrentReviewState = {
 type ViewedActionExecutorOptions = {
   current: () => CurrentReviewState | null;
   beforeExecute?: () => Promise<void>;
-  markFiles?: typeof markViewed;
+  markFile?: typeof markViewed;
+  onConfirmed?: (path: string, viewed: boolean) => void;
 };
 
 export class ViewedActionExecutor {
@@ -31,14 +31,10 @@ export class ViewedActionExecutor {
   private epoch = 0;
   private active: AbortController | null = null;
   private readonly revisions = new Map<string, number>();
-  private readonly current: () => CurrentReviewState | null;
-  private readonly beforeExecute: () => Promise<void>;
-  private readonly markFiles: typeof markViewed;
+  private readonly options: ViewedActionExecutorOptions;
 
   constructor(options: ViewedActionExecutorOptions) {
-    this.current = options.current;
-    this.beforeExecute = options.beforeExecute ?? (() => Promise.resolve());
-    this.markFiles = options.markFiles ?? markViewed;
+    this.options = options;
   }
 
   enqueue(command: ViewedCommand): Promise<ActionResult | null> {
@@ -69,7 +65,7 @@ export class ViewedActionExecutor {
     revisions: ReadonlyMap<string, number>,
   ): Promise<ActionResult | null> {
     if (epoch !== this.epoch) return null;
-    await this.beforeExecute();
+    await this.options.beforeExecute?.();
     if (epoch !== this.epoch) return null;
     const controller = new AbortController();
     this.active = controller;
@@ -78,52 +74,29 @@ export class ViewedActionExecutor {
       completed: [],
       failed: [],
     };
-    let processed = 0;
 
     for (const path of command.paths) {
-      if (this.superseded(epoch, controller.signal)) return null;
-      if (revisions.get(path) !== this.revision(path)) {
-        processed += 1;
-        command.onProgress?.(processed, result.requested);
-        continue;
-      }
-      const current = this.current();
-      if (
-        !current ||
-        current.reviewKey !== command.reviewKey ||
-        current.generation !== command.generation
-      ) {
-        return null;
-      }
+      if (epoch !== this.epoch) return null;
+      if (revisions.get(path) !== this.revision(path)) continue;
+      const current = this.snapshotFor(command);
+      if (!current) return null;
 
-      const update = await this.markFiles(
-        current.snapshot,
-        [path],
-        command.viewed,
-        { signal: controller.signal },
+      const completed = await (this.options.markFile ?? markViewed)(
+        current, path, command.viewed, { signal: controller.signal },
       );
-      if (this.superseded(epoch, controller.signal)) return null;
-      if (!this.isCurrent(command)) return null;
-      result.completed.push(...update.completed);
-      result.failed.push(...update.failed);
-      processed += 1;
-      command.onProgress?.(processed, result.requested);
+      if (epoch !== this.epoch || !this.snapshotFor(command)) return null;
+      if (completed) this.options.onConfirmed?.(path, command.viewed);
+      (completed ? result.completed : result.failed).push(path);
     }
 
-    if (this.active === controller) this.active = null;
+    this.active = null;
     return result;
   }
 
-  private superseded(epoch: number, signal: AbortSignal): boolean {
-    return signal.aborted || epoch !== this.epoch;
-  }
-
-  private isCurrent(command: ViewedCommand): boolean {
-    const current = this.current();
-    return (
-      current?.reviewKey === command.reviewKey &&
-      current.generation === command.generation
-    );
+  private snapshotFor({ reviewKey, generation }: ViewedCommand): SupportedSnapshot | undefined {
+    const current = this.options.current();
+    if (current?.reviewKey !== reviewKey || current.generation !== generation) return;
+    return current.snapshot;
   }
 
   private revision(path: string): number {

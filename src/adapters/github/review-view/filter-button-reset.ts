@@ -1,7 +1,7 @@
 import type { FilterDefaults } from '@diffseek/browser';
-import type { FilterState } from '@diffseek/review';
+import { hasTransientExclusions, type FilterState } from '@diffseek/review';
 
-import { hasTransientExclusions, resetTransientExclusions } from './filter-reset';
+import { resetTransientExclusions } from './filter-reset';
 import { anchoredFilterTrigger, cssAnchorName, isFilterOptionsTrigger } from './review-ui';
 
 type ResetOptions = {

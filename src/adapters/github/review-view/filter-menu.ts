@@ -1,3 +1,5 @@
+import type { MenuPlan } from '@diffseek/review';
+
 import { resetFiltersButton } from './filter-button-reset';
 import {
   applyCheckedState,
@@ -16,7 +18,6 @@ import {
   filtersRootSelector,
   patchFilterMenu,
   syncMenuItemDisabled,
-  syncResetFilters,
 } from './filter-menu-patch';
 import { resetTransientExclusions } from './filter-reset';
 import {
@@ -25,48 +26,54 @@ import {
   sectionAllAction,
 } from './filter-shortcuts';
 import {
-  menuCountText,
   menuViewedCounter,
   menuViewedOverlay,
 } from './menu-viewed-action';
 import { showHideNow } from './review-ui';
 
-export type { FilterMenuOptions } from './filter-menu-model';
+const ownedRoots = new WeakMap<HTMLElement, HTMLElement>();
+
+export function menuNeedsRepair(menu: HTMLElement): boolean {
+  const owned = ownedRoots.get(menu);
+  return owned?.parentElement !== menu || [...menu.children].some((child) =>
+    child instanceof HTMLElement && child !== owned && (child.matches(filtersRootSelector) || child.hidden === false),
+  );
+}
 
 export function mountFilterMenu(
   menu: HTMLElement,
+  plan: MenuPlan,
   options: FilterMenuOptions,
 ): void {
-  if (
-    menu.dataset.diffseekMenuOwned === 'true' &&
-    patchFilterMenu(menu, options)
-  ) {
-    return;
-  }
+  if (menu.dataset.diffseekMenuOwned !== 'true' && clearNativeFilters(menu)) return;
   const focused = focusedItem(menu);
-  menu.querySelector(filtersRootSelector)?.remove();
-  if (clearNativeFilters(menu)) return;
-  takeOverMenu(menu);
+  const owned = ownedRoots.get(menu);
+  const mounted = owned?.parentElement === menu ? owned : undefined;
+  takeOverMenu(menu, mounted);
+  const sections = menuRowModels(plan, options);
+  if (mounted && patchFilterMenu(mounted, sections, plan.reset)) return;
+  mounted?.remove();
 
   const root = document.createElement('li');
   root.dataset.diffseek = 'filters';
   root.setAttribute('role', 'none');
-  appendResetFilters(root, options);
+  appendResetFilters(root, plan.reset, options);
   const content = document.createElement('div');
   content.className = 'diffseek-menu-content';
   root.append(content);
 
-  for (const block of menuRowModels(options)) {
+  for (const block of sections) {
     if (!block.heading) {
       for (const row of block.rows) appendItem(content, row);
       continue;
     }
     appendSeparator(content);
-    appendSection(content, block.heading, block.rows);
+    appendSection(content, block.heading, block.rows, block.all === true);
   }
 
   root.addEventListener('keydown', moveFocus);
   menu.append(root);
+  ownedRoots.set(menu, root);
   if (focused) {
     [...root.querySelectorAll<HTMLButtonElement>('button')]
       .find((button) => itemKey(button) === focused)
@@ -78,6 +85,7 @@ function appendSection(
   root: HTMLElement,
   heading: string,
   rows: MenuRowModel[],
+  all: boolean,
 ): void {
   const first = rows[0];
   const section = document.createElement('section');
@@ -87,7 +95,7 @@ function appendSection(
   const title = document.createElement('h3');
   title.textContent = heading;
   titleRow.append(title);
-  if (first && first.excluded.size > 0) {
+  if (first && all) {
     titleRow.append(
       sectionAllAction({
         excluded: first.excluded,
@@ -117,9 +125,10 @@ function appendItem(root: HTMLElement, options: MenuRowModel): void {
   item.append(text);
   item.addEventListener('click', () => {
     if (item.disabled) return;
-    if (cycleFilterDefault(options)) {
-      applyCheckedState(item, options);
-      if (item.getAttribute('aria-checked') === 'false') {
+    const checked = cycleFilterDefault(options);
+    if (checked) {
+      applyCheckedState(item, { facet: options.facet, checked });
+      if (checked === 'false') {
         showHideNow(item.ownerDocument);
       }
       options.onChange();
@@ -138,10 +147,10 @@ function appendItem(root: HTMLElement, options: MenuRowModel): void {
   });
   row.append(item);
   const defaults = options.filterDefaults;
-  if (options.facet === 'generated' && defaults) {
+  if (options.autoView !== undefined && defaults) {
     row.append(
       alwaysReadAction({
-        enabled: defaults.viewed.has('generated'),
+        enabled: options.autoView,
         disabled: options.disabled === true,
         onToggle: (enabled) => {
           if (enabled) defaults.viewed.add('generated');
@@ -165,24 +174,12 @@ function appendItem(root: HTMLElement, options: MenuRowModel): void {
   }
   const onViewed = options.onViewed;
   if (options.paths.length > 0 && onViewed) {
-    const actionOptions = {
-      counted: options.counted,
-      disabled: options.disabled === true,
-      facet: options.facet,
-      onViewed,
-      paths: options.paths,
-      settling: options.settling === true,
-      total: options.total,
-      value: options.value,
-      viewedCount: options.viewedCount,
-      visible: options.visible,
-    };
-    row.append(menuViewedCounter(actionOptions));
-    row.append(menuViewedOverlay(actionOptions));
+    const actionOptions = { ...options, onViewed };
+    row.append(menuViewedCounter(actionOptions), menuViewedOverlay(actionOptions));
   } else {
     const counter = document.createElement('span');
     counter.className = 'diffseek-menu-count';
-    counter.textContent = menuCountText(options);
+    counter.textContent = options.count;
     row.append(counter);
   }
   root.append(row);
@@ -197,13 +194,11 @@ function appendSeparator(root: HTMLElement): void {
 
 function appendResetFilters(
   root: HTMLElement,
-  options: Pick<
-    FilterMenuOptions,
-    'filters' | 'onChange' | 'filterDefaults'
-  >,
+  enabled: boolean,
+  options: FilterMenuOptions,
 ): void {
   const reset = resetFiltersButton();
-  syncResetFilters(reset, options);
+  reset.toggleAttribute('disabled', !enabled);
   reset.setAttribute('role', 'menuitem');
   reset.addEventListener('click', () => {
     // Reset disables itself, so focus moves to the first row first.
@@ -240,14 +235,12 @@ function clearNativeFilters(menu: HTMLElement): boolean {
   return true;
 }
 
-function takeOverMenu(menu: HTMLElement): void {
-  menu.dataset.diffseekMenuOwned = 'true';
+function takeOverMenu(menu: HTMLElement, owned: HTMLElement | undefined): void {
+  if (menu.dataset.diffseekMenuOwned !== 'true') menu.dataset.diffseekMenuOwned = 'true';
   for (const child of [...menu.children]) {
-    if (
-      child instanceof HTMLElement &&
-      child.dataset.diffseek !== 'filters' &&
-      child.hidden === false
-    ) {
+    if (!(child instanceof HTMLElement) || child === owned) continue;
+    if (child.matches(filtersRootSelector)) child.remove();
+    else if (child.hidden === false) {
       child.dataset.diffseekNativeHidden = 'true';
       child.hidden = true;
     }

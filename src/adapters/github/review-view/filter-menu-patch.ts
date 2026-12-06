@@ -1,14 +1,9 @@
 import { syncAttribute } from '../sync-attribute';
 
 import { applyCheckedState } from './filter-default-state';
-import {
-  type FilterMenuOptions,
-  type MenuRowModel,
-  menuRowModels,
-} from './filter-menu-model';
-import { hasTransientExclusions } from './filter-reset';
+import type { MenuRowModel, MenuSectionModel } from './filter-menu-model';
 import { onlyFocusApplied, syncAlwaysRead } from './filter-shortcuts';
-import { configureViewedAction, menuCountText, syncCountText } from './menu-viewed-action';
+import { configureViewedAction, syncCountText } from './menu-viewed-action';
 
 export const filtersRootSelector = '[data-diffseek="filters"]';
 
@@ -21,21 +16,12 @@ export function syncMenuItemDisabled(
   syncAttribute(button, 'aria-busy', disabled ? 'true' : null);
 }
 
-export function syncResetFilters(
-  reset: HTMLButtonElement,
-  options: Pick<FilterMenuOptions, 'filters' | 'filterDefaults'>,
-): void {
-  const disabled = !hasTransientExclusions(options.filters, options.filterDefaults);
-  reset.toggleAttribute('disabled', disabled);
-}
-
 export function patchFilterMenu(
-  menu: HTMLElement,
-  options: FilterMenuOptions,
+  root: HTMLElement,
+  sections: MenuSectionModel[],
+  resetEnabled: boolean,
 ): boolean {
-  const root = menu.querySelector<HTMLElement>(filtersRootSelector);
-  if (!root) return false;
-  const rows = menuRowModels(options).flatMap((section) => section.rows);
+  const rows = sections.flatMap((section) => section.rows);
   const buttons = [
     ...root.querySelectorAll<HTMLButtonElement>(
       '[data-filter-kind][data-filter-value]',
@@ -66,7 +52,7 @@ export function patchFilterMenu(
   for (const [index, row] of rows.entries()) {
     if (!patchRow(buttons[index], row)) return false;
   }
-  syncResetFilters(reset, options);
+  reset.toggleAttribute('disabled', !resetEnabled);
   return true;
 }
 
@@ -77,11 +63,10 @@ function patchAlwaysRead(
   const alwaysRead = rowElement.querySelector<HTMLButtonElement>(
     '[data-diffseek-always-read]',
   );
-  const defaults = row.filterDefaults;
-  if (row.facet !== 'generated' || !defaults) return alwaysRead == null;
+  if (row.autoView === undefined) return alwaysRead == null;
   if (!alwaysRead) return false;
   alwaysRead.toggleAttribute('disabled', row.disabled === true);
-  syncAlwaysRead(alwaysRead, defaults.viewed.has('generated'));
+  syncAlwaysRead(alwaysRead, row.autoView);
   return true;
 }
 
@@ -122,23 +107,15 @@ function patchRow(
   );
   if (row.paths.length > 0 && onViewed) {
     if (!countAction || !viewedAction) return false;
-    const actionOptions = {
-      counted: row.counted,
-      disabled: row.disabled === true,
-      facet: row.facet,
-      onViewed,
-      paths: row.paths,
-      value: row.value,
-      viewedCount: row.viewedCount,
-    };
-    syncCountText(countAction, menuCountText(row));
+    const actionOptions = { ...row, onViewed };
+    syncCountText(countAction, row.count);
     configureViewedAction(countAction, actionOptions);
     configureViewedAction(viewedAction, actionOptions);
     return true;
   }
   if (countAction || viewedAction) return false;
   if (counter) {
-    syncCountText(counter, menuCountText(row));
+    syncCountText(counter, row.count);
     return true;
   }
   return false;

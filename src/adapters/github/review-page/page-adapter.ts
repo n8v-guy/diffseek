@@ -9,7 +9,10 @@ export const loadedDiffRegionSelector = `${diffRegionSelector}:not(${loadingLabe
 export const loadingDiffRegionSelector = `${diffRegionSelector}${loadingLabelSelector}`;
 export const fileTreeSelector = '[role="tree"][aria-label="File Tree"]';
 export const fileTreeItemSelector = '[role="treeitem"]';
-const headerButtonSelector = `${diffHeaderSelector} button`;
+const treeRowSelector = `${fileTreeItemSelector}[id]`;
+const fileLinkSelector = 'a[href^="#diff-"]';
+export const headerButtonSelector = `${diffHeaderSelector} button`;
+export const labelledByAttribute = 'aria-labelledby';
 const generatedNotice = 'Some generated files are not rendered by default';
 /** The docs link in GitHub's "Load Diff" placeholder for a generated file. */
 export const generatedNoticeLinkSelector =
@@ -23,149 +26,146 @@ export function diffRegionElements(root: ParentNode): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(loadedDiffRegionSelector)];
 }
 
-export type PageSnapshot =
-  | {
-      supported: true;
-      files: FileRecord[];
-      unavailable: Map<string, string>;
-      tree: () => HTMLElement | null;
-      treeItems: () => HTMLElement[];
-      treeItem: (path: string) => HTMLElement | null;
-      region: (path: string) => HTMLElement | null;
-      viewedControl: (path: string) => HTMLButtonElement | null;
-    }
-  | {
-      supported: false;
-      reason: string;
-    };
+type WatchPanels = (selector: string, panels: HTMLElement[], row: HTMLElement | null) => void;
 
-/** Tree membership + per-row href/status. Region hydration must not invalidate this. */
-export function treeStructureKey(root: Document): string | null {
-  const tree = fileTreeElement(root);
-  if (!tree) return null;
-  return [...tree.querySelectorAll<HTMLElement>('[role="treeitem"][id]')]
-    .map((item) => {
-      const href =
-        item.querySelector<HTMLAnchorElement>('a[href^="#diff-"]')?.getAttribute(
-          'href',
-        ) ?? '';
-      return `${item.id}\0${href}\0${changeStatusOf(item) ?? ''}`;
-    })
-    .join('\n');
+type SupportedSnapshot = {
+  supported: true;
+  files: FileRecord[];
+  unavailable: Map<string, string>;
+  tree: HTMLElement;
+  rows: HTMLElement[];
+  treeKey: string;
+  regions: HTMLElement[];
+  panels: Map<string, HTMLElement>;
+  filterablePaths: Set<string>;
+  viewedControl: (path: string, watch?: WatchPanels) => HTMLButtonElement | null;
+  nativeViewedPath: (event: MouseEvent) => string | undefined;
+};
+
+export type PageSnapshot = SupportedSnapshot | { supported: false; reason: string };
+
+export function pageNodesChanged(previous: SupportedSnapshot | null, next: SupportedSnapshot): boolean {
+  return previous?.tree !== next.tree ||
+    previous.rows.length !== next.rows.length ||
+    previous.rows.some((row, index) => row !== next.rows[index]) ||
+    previous.regions.length !== next.regions.length ||
+    previous.regions.some((region, index) => region !== next.regions[index]) ||
+    previous.panels.size !== next.panels.size ||
+    [...next.panels].some(([path, panel]) => previous.panels.get(path) !== panel);
 }
 
-export function regionStructureKey(root: Document): string {
-  return diffRegionElements(root)
-    .map((region) => `${region.id}\0${displayedPathOf(region) ?? ''}`)
-    .join('\n');
-}
-
-export function pageStructureKey(root: Document): string | null {
-  const treeKey = treeStructureKey(root);
-  if (treeKey == null) return null;
-  return `${treeKey}\n--\n${regionStructureKey(root)}`;
-}
-
-export function scanPage(root: Document): PageSnapshot {
+export function scanPage(root: Document, known: readonly FileRecord[] = []): PageSnapshot {
   const tree = fileTreeElement(root);
   if (!tree) return { supported: false, reason: 'No file tree on this page' };
 
-  const files: FileRecord[] = [];
+  const rows = [...tree.querySelectorAll<HTMLElement>(treeRowSelector)];
+  const regions = diffRegionElements(root);
+  const byId = new Map<string, HTMLElement | null>();
+  for (const region of regions) {
+    byId.set(region.id, byId.has(region.id) ? null : region);
+  }
+
+  const links = new Map<Element, HTMLAnchorElement>();
+  for (const link of tree.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)) {
+    const row = link.closest(fileTreeItemSelector);
+    if (row && !links.has(row)) links.set(row, link);
+  }
+  // GitHub can unmount file rows when a folder closes while their panels stay.
+  const entries = new Map(known.map(({ path, anchor, status }) => [path, { anchor, status }]));
   const unavailable = new Map<string, string>();
-  const regions = indexRegions(root);
-  const regionsById = regions.byId;
-
-  for (const treeItem of tree.querySelectorAll<HTMLElement>('[role="treeitem"][id]')) {
-    const link = [...treeItem.querySelectorAll<HTMLAnchorElement>('a[href^="#diff-"]')].find(
-      (candidate) => candidate.closest('[role="treeitem"]') === treeItem,
-    );
-    if (!link) continue;
-
-    const anchor = link.getAttribute('href')?.slice(1) ?? '';
-    if (!isDiffAnchor(anchor)) {
-      unavailable.set(treeItem.id, 'Invalid diff anchor');
-      continue;
+  const treeFacts = rows.map((row) => {
+    const link = links.get(row);
+    const status = link ? changeStatusOf(row) : null;
+    return { path: row.id, href: link?.getAttribute('href'), status };
+  });
+  for (const { path, href, status } of treeFacts) {
+    if (href == null && !entries.has(path)) continue;
+    const anchor = anchorOf(href);
+    if (anchor && status) {
+      entries.set(path, { anchor, status });
+    } else {
+      entries.delete(path);
+      unavailable.set(path, anchor ? 'Incomplete diff structure' : 'Invalid diff anchor');
     }
+  }
 
-    const matches = regionsById.get(anchor) ?? [];
-    const region = matches.length === 1 ? matches[0] : undefined;
-
-    const status = changeStatusOf(treeItem);
-    if (!status) {
-      unavailable.set(treeItem.id, 'Incomplete diff structure');
-      continue;
+  const files: FileRecord[] = [];
+  const panels = new Map<string, HTMLElement>();
+  const pathsByAnchor = new Map<string, string>();
+  const rowPaths = new Set(rows.map((row) => row.id));
+  const filterablePaths = new Set<string>();
+  for (const [path, { anchor, status }] of entries) {
+    const region = byId.get(anchor);
+    if (region) {
+      panels.set(path, region);
+      // A collapsed folder unmounts its rows. Keep existing panel hides until
+      // the filter lifts, and leave new panels visible until their rows return.
+      if (rowPaths.has(path) || region.dataset.diffseekFilteredOut === 'true') {
+        filterablePaths.add(path);
+      }
     }
-
-    if (region == null || region.getAttribute('role') !== 'region') {
-      files.push({
-        path: treeItem.id,
-        anchor,
-        extension: extensionOf(treeItem.id),
-        owners: [],
-        generated: false,
-        status,
-        viewed: false,
-        capabilities: { collapse: false, viewed: false },
-        labels: [],
-      });
-      continue;
-    }
-
-    const viewedButton = [
-      ...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector),
-    ].find((button) => viewedControlState(button) != null);
-    const collapseButton = [
-      ...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector),
-    ].find((button) => fileToggleAction(button) != null);
+    pathsByAnchor.set(anchor, path);
     files.push({
-      path: treeItem.id,
+      path,
       anchor,
-      extension: extensionOf(treeItem.id),
-      owners: ownersOf(region),
-      generated: false,
-      ...(hasGeneratedNotice(region) ? { generatedOnPage: true } : {}),
       status,
-      viewed: viewedButton ? viewedControlState(viewedButton) === true : false,
-      capabilities: {
-        collapse: collapseButton != null,
-        viewed: viewedButton != null,
-      },
+      extension: extensionOf(path),
+      ...panelFacts(region),
+      generated: false,
       labels: [],
     });
   }
 
-  return bindSnapshot(root, files, unavailable, regions);
+  function viewedControl(path: string, watch?: WatchPanels): HTMLButtonElement | null {
+    const entry = entries.get(path);
+    if (!entry) return null;
+    const item = root.getElementById(path);
+    const row = item?.matches(treeRowSelector) && item.closest(fileTreeSelector) ? item : null;
+    const anchor = row
+      ? changeStatusOf(row) && anchorOf([...row.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)]
+        .find((link) => link.closest(fileTreeItemSelector) === row)?.getAttribute('href'))
+      : entry.anchor;
+    const selector = `${diffRegionSelector}[id="${CSS.escape(anchor ?? '')}"]`;
+    const candidates = anchor ? [...root.querySelectorAll<HTMLElement>(selector)] : [];
+    watch?.(selector, candidates, row);
+    const [region, duplicate] = candidates.filter((panel) => !panel.matches(loadingLabelSelector));
+    return region && !duplicate ? viewedButtonOf(region)?.button ?? null : null;
+  }
+
+  return {
+    supported: true, files, unavailable, tree, rows, regions, panels, filterablePaths, viewedControl,
+    treeKey: JSON.stringify(treeFacts),
+    nativeViewedPath(event) {
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const button = event.target.closest('button');
+      if (!button || viewedControlState(button) == null) return;
+      const path = pathsByAnchor.get(button.closest(loadedDiffRegionSelector)?.id ?? '');
+      return path && viewedControl(path) === button ? path : undefined;
+    },
+  };
 }
 
-export function refreshObservedFiles(
-  root: Document,
-  files: readonly FileRecord[],
-): void {
-  const { byId } = indexRegions(root);
-  for (const file of files) {
-    const matches = byId.get(file.anchor) ?? [];
-    if (matches.length !== 1) continue;
-    const region = matches[0];
-    if (!region || region.getAttribute('role') !== 'region') continue;
-    const viewedButton = [
-      ...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector),
-    ].find((button) => viewedControlState(button) != null);
-    const collapseButton = [
-      ...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector),
-    ].find((button) => fileToggleAction(button) != null);
-    const owners = ownersOf(region);
-    if (owners.length > 0) file.owners = owners;
-    if (file.generatedOnPage !== true && hasGeneratedNotice(region)) {
-      file.generatedOnPage = true;
-    }
-    file.viewed = viewedButton
-      ? viewedControlState(viewedButton) === true
-      : file.viewed;
-    file.capabilities = {
-      collapse: collapseButton != null,
-      viewed: viewedButton != null,
-    };
+function anchorOf(href: string | null | undefined): FileRecord['anchor'] | undefined {
+  if (href?.startsWith('#diff-') && href.length > '#diff-'.length) return href.slice(1) as FileRecord['anchor'];
+  return undefined;
+}
+
+function viewedButtonOf(region: HTMLElement) {
+  for (const button of region.querySelectorAll<HTMLButtonElement>(headerButtonSelector)) {
+    const state = viewedControlState(button);
+    if (state != null) return { button, state };
   }
+  return undefined;
+}
+
+function panelFacts(region: HTMLElement | null | undefined) {
+  const button = region && viewedButtonOf(region);
+  return {
+    owners: region ? ownersOf(region) : [],
+    ...(region && hasGeneratedNotice(region) ? { generatedOnPage: true } : {}),
+    viewed: button?.state === true,
+    capabilities: { viewed: button != null },
+  };
 }
 
 /**
@@ -181,80 +181,6 @@ function hasGeneratedNotice(region: HTMLElement): boolean {
       (sibling) => sibling instanceof HTMLButtonElement && sibling.textContent.trim() === 'Load Diff',
     )
   );
-}
-
-export function bindSnapshot(
-  root: Document,
-  files: FileRecord[],
-  unavailable: Map<string, string>,
-  regions = indexRegions(root),
-): Extract<PageSnapshot, { supported: true }> {
-  const treeItem = (path: string) => {
-    const item = root.getElementById(path);
-    return item?.getAttribute('role') === 'treeitem' &&
-      item.closest(fileTreeSelector)
-      ? item
-      : null;
-  };
-  const region = (path: string) => {
-    const anchor = files.find((file) => file.path === path)?.anchor;
-    const matches =
-      (anchor ? regions.byId.get(anchor) : regions.byPath.get(path)) ?? [];
-    if (matches.length !== 1) return null;
-    const element = matches[0];
-    return element?.getAttribute('role') === 'region' ? element : null;
-  };
-  const viewedControl = (path: string) => {
-    const fileRegion = region(path);
-    return fileRegion
-      ? [...fileRegion.querySelectorAll<HTMLButtonElement>(
-          headerButtonSelector,
-        )].find((button) => viewedControlState(button) != null) ?? null
-      : null;
-  };
-  return {
-    supported: true,
-    files,
-    unavailable,
-    tree: () => fileTreeElement(root),
-    treeItems: () => [
-      ...root.querySelectorAll<HTMLElement>(
-        `${fileTreeSelector} [role="treeitem"][id]`,
-      ),
-    ],
-    treeItem,
-    region,
-    viewedControl,
-  };
-}
-
-function displayedPathOf(region: HTMLElement): string | undefined {
-  return region
-    .querySelector('h3 code')
-    ?.textContent.replace(/[\u200e\u200f\u202a-\u202e]/g, '');
-}
-
-function indexRegions(root: Document): {
-  byId: Map<string, HTMLElement[]>;
-  byPath: Map<string, HTMLElement[]>;
-} {
-  const byId = new Map<string, HTMLElement[]>();
-  const byPath = new Map<string, HTMLElement[]>();
-  for (const region of diffRegionElements(root)) {
-    const idMatches = byId.get(region.id) ?? [];
-    idMatches.push(region);
-    byId.set(region.id, idMatches);
-    const path = displayedPathOf(region);
-    if (!path) continue;
-    const pathMatches = byPath.get(path) ?? [];
-    pathMatches.push(region);
-    byPath.set(path, pathMatches);
-  }
-  return { byId, byPath };
-}
-
-function isDiffAnchor(value: string): value is `diff-${string}` {
-  return value.startsWith('diff-') && value.length > 'diff-'.length;
 }
 
 function changeStatusOf(treeItem: HTMLElement): ChangeStatus | null {
@@ -274,35 +200,24 @@ function ownersOf(region: HTMLElement): string[] {
   return [...new Set(tooltip?.match(/@[\w-]+(?:\/[\w-]+)?/g) ?? [])];
 }
 
-function fileToggleAction(
-  button: HTMLButtonElement,
-): 'Collapse file' | 'Expand file' | null {
-  const name = controlName(button);
-  if (name === 'Collapse file' || name === 'Expand file') return name;
-  if (button.querySelector('svg.octicon-chevron-down')) return 'Collapse file';
-  if (button.querySelector('svg.octicon-chevron-right')) return 'Expand file';
-  return null;
-}
-
-export function viewedControlState(
-  button: HTMLButtonElement,
-): boolean | null {
-  const name = controlName(button);
+export function viewedControlState(button: HTMLButtonElement): boolean | null {
+  const name = button.getAttribute('aria-label') || controlLabelIds(button)
+    .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
+    .join(' ').trim();
   const pressed = button.getAttribute('aria-pressed');
   if (name === 'Viewed' && pressed === 'true') return true;
   if (name === 'Not Viewed' && pressed === 'false') return false;
   return null;
 }
 
-function controlName(button: HTMLButtonElement): string | null {
-  return (
-    button.getAttribute('aria-label') ||
-    button
-      .getAttribute('aria-labelledby')
-      ?.split(/\s+/)
-      .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
-      .join(' ')
-      .trim() ||
-    null
+export function controlLabelIds(button: HTMLButtonElement): string[] {
+  return button.getAttribute(labelledByAttribute)?.split(/\s+/).filter(Boolean) ?? [];
+}
+
+export function changedElementsMatch(record: MutationRecord, selector: string): boolean {
+  if (record.type !== 'childList') return false;
+  return [...record.addedNodes, ...record.removedNodes].some(
+    (node) => node instanceof Element &&
+      (node.matches(selector) || node.querySelector(selector) != null),
   );
 }

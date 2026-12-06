@@ -13,7 +13,6 @@ export type FileRecord = {
   status: ChangeStatus;
   viewed: boolean;
   capabilities: {
-    collapse: boolean;
     viewed: boolean;
   };
   labels: FileLabel[];

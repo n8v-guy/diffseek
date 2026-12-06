@@ -71,7 +71,7 @@ describe('filter default state', () => {
       viewed: new Set(),
     };
     options.excluded.add('true');
-    applyCheckedState(item, options);
+    applyCheckedState(item, { facet: options.facet, checked: 'mixed' });
 
     cycle(item, options);
     expect(item.getAttribute('aria-checked')).toBe('true');
@@ -97,7 +97,7 @@ function setup(facet: 'viewed' | 'generated') {
     },
     onFilterDefaultChange,
   };
-  applyCheckedState(item, options);
+  applyCheckedState(item, { facet, checked: 'true' });
   return { item, onFilterDefaultChange, options };
 }
 
@@ -105,6 +105,7 @@ function cycle(
   item: HTMLButtonElement,
   options: FilterDefaultOptions,
 ): void {
-  cycleFilterDefault(options);
-  applyCheckedState(item, options);
+  const checked = cycleFilterDefault(options);
+  if (!checked) throw new Error('Missing default cycle');
+  applyCheckedState(item, { facet: options.facet, checked });
 }
