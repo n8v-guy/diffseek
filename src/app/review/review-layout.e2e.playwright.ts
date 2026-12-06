@@ -145,7 +145,7 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   ).toBeVisible();
   await expect(
     page.locator(
-      '[data-filter-kind="groups"][data-filter-value="No groups"]',
+      '[data-filter-kind="groups"][data-filter-value="No group"]',
     ),
   ).toBeVisible();
   await expect(

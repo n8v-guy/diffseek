@@ -34,7 +34,6 @@ type SupportedSnapshot = {
   unavailable: Map<string, string>;
   tree: HTMLElement;
   rows: HTMLElement[];
-  treeKey: string;
   regions: HTMLElement[];
   panels: Map<string, HTMLElement>;
   filterablePaths: Set<string>;
@@ -73,14 +72,12 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
   // GitHub can unmount file rows when a folder closes while their panels stay.
   const entries = new Map(known.map(({ path, anchor, status }) => [path, { anchor, status }]));
   const unavailable = new Map<string, string>();
-  const treeFacts = rows.map((row) => {
-    const link = links.get(row);
-    const status = link ? changeStatusOf(row) : null;
-    return { path: row.id, href: link?.getAttribute('href'), status };
-  });
-  for (const { path, href, status } of treeFacts) {
+  for (const row of rows) {
+    const path = row.id;
+    const href = links.get(row)?.getAttribute('href');
     if (href == null && !entries.has(path)) continue;
     const anchor = anchorOf(href);
+    const status = anchor && changeStatusOf(row);
     if (anchor && status) {
       entries.set(path, { anchor, status });
     } else {
@@ -134,7 +131,6 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
 
   return {
     supported: true, files, unavailable, tree, rows, regions, panels, filterablePaths, viewedControl,
-    treeKey: JSON.stringify(treeFacts),
     nativeViewedPath(event) {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const button = event.target.closest('button');

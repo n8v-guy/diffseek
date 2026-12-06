@@ -16,7 +16,7 @@ type ReadReview = ReviewRef & { paths: string[] };
 export type MetadataReads = {
   refreshDefault: (
     review: ReadReview,
-    options?: { revalidate?: boolean },
+    options?: { revalidate?: boolean; cached: RepositoryCache | undefined },
   ) => Promise<DefaultMetadata>;
   readPull: (
     review: ReadReview,
@@ -92,6 +92,7 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
   async function drain(): Promise<void> {
     let revalidate = false;
     let retry = false;
+    let cached: RepositoryCache | undefined;
     while (paths) {
       if (!retry) {
         revalidate = quietRequested;
@@ -99,7 +100,7 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
       }
       const defaultPaths = paths;
       const base = await readLevel(() =>
-        options.refreshDefault({ ...review, paths: defaultPaths }, { revalidate }),
+        options.refreshDefault({ ...review, paths: defaultPaths }, { revalidate, cached }),
       );
       if (aborted()) return;
       if (base) files = base.cache.files;
@@ -129,6 +130,7 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
       // Counts can settle after their first read, even while more paths are queued.
       options.finished();
       if (!pending) return;
+      if (!failed) cached = pull?.cache;
     }
   }
 

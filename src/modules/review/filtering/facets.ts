@@ -1,5 +1,5 @@
 import type { FacetExclusions, FileLabel, LabelFacet } from '../classification/label';
-import { labelFacets } from '../classification/labels';
+import { labelFacets, noGroupLabel } from '../classification/labels';
 
 export type { FacetExclusions };
 
@@ -93,6 +93,6 @@ export function isFallbackFacetValue(
   return (
     (facet === 'owners' && value === 'Unmapped') ||
     (facet === 'languages' && value === 'No extension') ||
-    (facet === 'groups' && value === 'No groups')
+    (facet === 'groups' && value === noGroupLabel)
   );
 }

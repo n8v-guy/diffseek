@@ -34,9 +34,11 @@ const viewedLabelSource: LabelSource = {
     file.viewed ? [{ facet: 'viewed', value: 'true' }] : [],
 };
 
+export const noGroupLabel = 'No group';
+
 const groupLabelSource: LabelSource = {
   prepare: () => ({ attributes }) => [
-    { facet: 'groups', value: attributes.group ?? 'No groups' },
+    { facet: 'groups', value: attributes.group ?? noGroupLabel },
   ],
 };
 

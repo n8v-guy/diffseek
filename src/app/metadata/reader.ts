@@ -31,6 +31,7 @@ const attributesPath = '.gitattributes';
 
 type Review = RepositoryRef & { pull: number; paths: readonly string[] };
 type Dependencies = {
+  cached: RepositoryCache | undefined;
   request: (request: RawFileRequest) => Promise<RawFileResult>;
   search: (request: { repo: string }) => Promise<MetadataSearchResult>;
   resolveHead: (request: PullHeadRequest) => Promise<string>;
@@ -81,8 +82,8 @@ export async function refreshDefaultMetadata(
     search = searchMetadataFiles,
     now = Date.now,
     revalidate = false,
+    cached = await readCache(review).catch(() => null),
   } = dependencies;
-  const cached = await readCache(review).catch(() => null);
   const timestamp = now();
   const pendingHead = dependencies.resolveHead
     ? primeHead(review, cached, timestamp, revalidate, dependencies.resolveHead)

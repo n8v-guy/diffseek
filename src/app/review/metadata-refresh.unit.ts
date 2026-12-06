@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { writeCache, type RepositoryCache } from '@diffseek/browser';
-import type { RawFileResult } from '@diffseek/github';
+import type { RawFileRequest, RawFileResult } from '@diffseek/github';
 
 import {
   defaultMetadataTtlMs,
@@ -106,7 +106,7 @@ describe('metadata refresh', () => {
     expect(refreshDefault).toHaveBeenCalledTimes(2);
     expect(clock.armed()).toBe(true);
     await finish(clock.fire);
-    expect(refreshDefault.mock.lastCall?.[1]).toEqual({ revalidate: true });
+    expect(refreshDefault.mock.lastCall?.[1]?.revalidate).toBe(true);
   });
 
   it('opens a settled read only for a streamed path with an unloaded ancestor', async () => {
@@ -241,7 +241,10 @@ describe('metadata refresh', () => {
     expect(search).toHaveBeenCalledTimes(3);
   });
 
-  it('drops queued quiet work when a streamed path refreshes the pull head despite a rejected write', async () => {
+  it.each([
+    { listing: 'fresh', age: pullMetadataTtlMs },
+    { listing: 'due', age: defaultMetadataTtlMs },
+  ])('keeps the streamed pull overlay with a $listing listing after a rejected write', async ({ age }) => {
     fakeBrowser.reset();
     await writeCache(review, {
       ...base.cache,
@@ -249,18 +252,20 @@ describe('metadata refresh', () => {
         [review.pull]: { oid: 'old', refreshedAt: 0, files: { [attributes]: base.metadata.attributes } },
       },
     });
-    const { refresh, clock, refreshDefault, readPull, commit, finish } = workflow();
+    const { refresh, clock, refreshDefault, readPull, commit, changed, finish } = workflow();
     const head = Promise.withResolvers<string>();
+    const listing = Promise.withResolvers<[]>();
     const resolveHead = vi.fn(() => head.promise);
-    const request = vi.fn(async (): Promise<RawFileResult> => ({
+    const search = vi.fn(() => listing.promise);
+    const request = vi.fn(async (_input: RawFileRequest): Promise<RawFileResult> => ({
       status: 'found',
       text: pulled.metadata.attributes,
       contentType: 'text/plain',
       url: '',
     }));
-    const now = () => pullMetadataTtlMs;
+    const now = () => age;
     refreshDefault.mockImplementation((input, read) =>
-      refreshDefaultMetadata(input, { ...read, now, resolveHead }),
+      refreshDefaultMetadata(input, { ...read, now, resolveHead, search }),
     );
     readPull.mockImplementation((input, defaults, read) =>
       readPullMetadata(input, defaults, { ...read, now, resolveHead, request }),
@@ -268,14 +273,22 @@ describe('metadata refresh', () => {
     commit.mockRejectedValue(new Error('Storage unavailable'));
 
     await finish(() => refresh.observe([attributes]));
-    refresh.observe([attributes, 'web/.gitattributes']);
+    const shown: string[] = [];
+    changed.mockImplementation(() => { shown.push(refresh.current.attributes); });
+    const paths = [attributes, `web/${attributes}`];
+    refresh.observe(paths);
     clock.fire();
     await finish(() => head.resolve('new'));
 
-    expect(refreshDefault).toHaveBeenCalledTimes(2);
+    const due = age === defaultMetadataTtlMs;
+    if (due) await finish(() => listing.resolve([]));
+
+    expect(refreshDefault).toHaveBeenCalledTimes(due ? 3 : 2);
+    expect(search).toHaveBeenCalledTimes(Number(due));
+    expect(shown).toEqual([pulled.metadata.attributes]);
     expect(resolveHead).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(commit).toHaveBeenCalledOnce();
+    expect(request.mock.calls.map(([{ path }]) => path)).toEqual(paths);
+    expect(commit).toHaveBeenCalledTimes(due ? 2 : 1);
     expect(refresh.settled).toBe(true);
   });
 

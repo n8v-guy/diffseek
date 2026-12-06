@@ -549,7 +549,7 @@ describe('metadata refresh', () => {
     await until(() =>
       expect(document.querySelector('[data-filter-value="Cached"]')).not.toBeNull(),
     );
-    expect(refreshDefault.mock.calls[0]?.[1]).toEqual({ revalidate: false });
+    expect(refreshDefault.mock.calls[0]?.[1]?.revalidate).toBe(false);
     expect(clock.armed()).toBe(true);
 
     const armed = arm.mock.calls.length;
@@ -572,7 +572,7 @@ describe('metadata refresh', () => {
     await until(() =>
       expect(document.querySelector('[data-filter-value="Reread"]')).not.toBeNull(),
     );
-    expect(refreshDefault.mock.calls[1]?.[1]).toEqual({ revalidate: true });
+    expect(refreshDefault.mock.calls[1]?.[1]?.revalidate).toBe(true);
     expect(refreshDefault).toHaveBeenCalledTimes(2);
     expect(clock.armed()).toBe(false);
     clock.fire();
@@ -614,7 +614,7 @@ describe('metadata refresh', () => {
       document.body.append(document.createElement('span'));
     });
     await until(() => expect(refreshDefault).toHaveBeenCalledTimes(2));
-    expect(refreshDefault.mock.calls[1]?.[1]).toEqual({ revalidate: false });
+    expect(refreshDefault.mock.calls[1]?.[1]?.revalidate).toBe(false);
     app.stop();
   });
 
