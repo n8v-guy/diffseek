@@ -12,17 +12,6 @@ const snackbarMinimumMs = 5_000;
 export const filterOptionsLabel = 'Filter options';
 const markFilesFailed = "Couldn't mark files viewed. Try again.";
 
-export function menuNeedsRemount(menu: HTMLElement): boolean {
-  if (menu.dataset.diffseekMenuOwned !== 'true') return true;
-  if (!menu.querySelector(':scope > [data-diffseek="filters"]')) return true;
-  return [...menu.children].some(
-    (child) =>
-      child instanceof HTMLElement &&
-      child.dataset.diffseek !== 'filters' &&
-      child.hidden === false,
-  );
-}
-
 export function filterMenus(root: Document): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[role="menu"]')].filter(
     (menu) => {

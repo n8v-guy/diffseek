@@ -5,6 +5,7 @@ import type { FileLabel } from '../classification/labels';
 import {
   emptyFacetExclusions,
   facetChoices,
+  facetSortGroup,
   matchesFacets,
 } from './facets';
 
@@ -51,7 +52,7 @@ describe('filter facets', () => {
     const selected = emptyFacetExclusions();
     selected.set('groups', new Set(['Unavailable']));
 
-    expect(facetChoices('groups', [labels], selected)).toEqual([
+    expect(facetChoices('groups', groups('groups', labels), selected.get('groups'))).toEqual([
       'Tests',
       'Unavailable',
     ]);
@@ -59,8 +60,7 @@ describe('filter facets', () => {
 
   it('sorts mapped languages before unmapped extensions and fallbacks', () => {
     const selected = emptyFacetExclusions();
-    const choices: FileLabel[][] = [
-      [
+    const choices: FileLabel[] = [
         { facet: 'languages', value: 'No extension' },
         { facet: 'languages', value: 'zsh' },
         { facet: 'languages', value: 'typescript', fromLinguistLanguage: true },
@@ -74,10 +74,9 @@ describe('filter facets', () => {
         { facet: 'groups', value: 'No groups' },
         { facet: 'groups', value: 'Tests' },
         { facet: 'groups', value: 'Code' },
-      ],
     ];
 
-    expect(facetChoices('languages', choices, selected)).toEqual([
+    expect(facetChoices('languages', groups('languages', choices), selected.get('languages'))).toEqual([
       'CSS',
       'typescript',
       'bash',
@@ -85,16 +84,22 @@ describe('filter facets', () => {
       'zsh',
       'No extension',
     ]);
-    expect(facetChoices('owners', choices, selected)).toEqual([
+    expect(facetChoices('owners', groups('owners', choices), selected.get('owners'))).toEqual([
       '@Alpha',
       '@beta',
       '@zeta',
       'Unmapped',
     ]);
-    expect(facetChoices('groups', choices, selected)).toEqual([
+    expect(facetChoices('groups', groups('groups', choices), selected.get('groups'))).toEqual([
       'Code',
       'Tests',
       'No groups',
     ]);
   });
 });
+
+function groups(facet: FileLabel['facet'], items: FileLabel[]) {
+  return new Map(items.filter((label) => label.facet === facet).map((label) => [
+    label.value, { order: facetSortGroup(facet, label) },
+  ]));
+}

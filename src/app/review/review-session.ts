@@ -7,17 +7,13 @@ import { hasSavedFilterSelection, restoreFilterSelection, saveFilterSelection } 
 import {
   afterNextPaint,
   autoViewNotice,
-  bindSnapshot,
   classifyPageMutations,
-  diffRegionElements,
-  fileTreeElement,
   dismissSnackbar,
   filterMenus,
-  menuNeedsRemount,
+  menuNeedsRepair,
   mountFilterMenu,
   mountViewedActions,
-  refreshObservedFiles,
-  regionStructureKey,
+  pageNodesChanged,
   removeInjected,
   removeUnavailable,
   ReviewPresenter,
@@ -28,7 +24,6 @@ import {
   showRememberedFilterDefault,
   showUnavailable,
   syncFilterReset,
-  treeStructureKey,
   watchObservationRoots,
   type markViewed,
   type PageMutation,
@@ -46,7 +41,6 @@ import {
   excludedFacetCount,
   FileCatalog,
   planView,
-  ReviewIndex,
   type ViewPlan,
 } from '@diffseek/review';
 
@@ -73,12 +67,9 @@ import {
   cancelPanelReconcile,
   classifyKeyFor,
   classifySnapshot,
-  pageNodesChanged,
   type PanelReconcileSchedule,
   type PanelScheduleOptions,
   queuePanelReconcile,
-  refreshViewedState,
-  retainNativeOwners,
   syncViewedLabels,
 } from './session-observation';
 
@@ -102,7 +93,7 @@ export type ReviewSessionOptions = {
     options?: { revalidate?: boolean },
   ) => Promise<DefaultMetadata>;
   quietClock?: QuietClock;
-  markFiles: typeof markViewed;
+  markFile: typeof markViewed;
   filterDefaults: FilterDefaults;
   writeFilterDefaults: (defaults: FilterDefaults) => Promise<void>;
   settledCounts: Set<string>;
@@ -113,7 +104,6 @@ export class ReviewSession {
   private readonly catalog = new FileCatalog();
   private readonly presenter = new ReviewPresenter();
   private readonly filters = emptyFacetExclusions();
-  private readonly observedOwners = new Map<string, string[]>();
   private readonly defaultViewedAttempts = new Set<string>();
   private readonly metadataRevision: number;
   private readonly actionExecutor: ViewedActionExecutor;
@@ -133,12 +123,7 @@ export class ReviewSession {
   private readonly metadataWatch = metadataWatch();
   private readonly metadataRefresh = metadataRefreshState();
   private applied: ViewPlan | null = null;
-  private treeKey: string | null = null;
-  private regionKey = '';
-  private treeNode: Element | null = null;
-  private regionNodes: Element[] = [];
   private classifyKey = '';
-  private unavailable = new Map<string, string>();
   private metadata: RepositoryMetadata;
   private readonly tracked: TrackedMetadata = trackedMetadata();
   private readonly quiet: QuietRevalidate;
@@ -163,19 +148,10 @@ export class ReviewSession {
             }
           : null,
       beforeExecute: () => afterNextPaint(options.root),
-      markFiles: options.markFiles,
+      markFile: options.markFile,
     });
     this.onNativeClick = (event) => {
-      const ElementType = options.root.defaultView?.Element;
-      const ButtonType = options.root.defaultView?.HTMLButtonElement;
-      if (!event.isTrusted || !ElementType || !(event.target instanceof ElementType)) {
-        return;
-      }
-      const button = event.target.closest('button');
-      if (!ButtonType || !(button instanceof ButtonType)) return;
-      const path = this.snapshot?.files.find(
-        (file) => this.snapshot?.viewedControl(file.path) === button,
-      )?.path;
+      const path = this.snapshot?.nativeViewedPath(event);
       if (path) this.actionExecutor.invalidate(path);
     };
     options.root.addEventListener('click', this.onNativeClick, true);
@@ -183,7 +159,7 @@ export class ReviewSession {
     this.quiet = sessionQuiet(options.root, options.quietClock, () => this.requestRevalidation());
     if (measureRedraws) options.root.dispatchEvent(new Event('diffseek-test-session'));
     this.observer = new MutationObserver((records) => {
-      const mode = classifyPageMutations(records, this.regionNodes);
+      const mode = classifyPageMutations(records, this.snapshot?.regions);
       if (mode) this.onPageMutation(mode);
       else if (this.badgeDue && records.some((record) => record.attributeName === 'style')) this.schedule();
     });
@@ -233,39 +209,20 @@ export class ReviewSession {
   }
 
   private reconcileOnce(): void {
-    const firstObservation = !this.metadataWatch.ready;
-    const metadataOpportunity = consumeMetadataOpportunity(this.metadataWatch, this.options.root) || firstObservation;
     // Disconnect while writing so our own dataset toggles do not
     // immediately re-schedule another full reconcile during panel storms.
     this.observer.disconnect();
     this.discoveryObserver.disconnect();
     this.observedRoots.clear();
     const root = this.options.root;
-    const treeKey = treeStructureKey(root);
-    const regionKey = regionStructureKey(root);
-    const tree = fileTreeElement(root);
-    const regions = diffRegionElements(root);
-    const structureChanged = treeKey !== this.treeKey || regionKey !== this.regionKey || pageNodesChanged(this.treeNode, tree, this.regionNodes, regions);
-    let next: PageSnapshot;
-    if (treeKey != null && treeKey === this.treeKey && regionKey === this.regionKey && this.snapshot) {
-      refreshObservedFiles(root, this.catalog.files());
-      next = bindSnapshot(root, this.catalog.files(), this.unavailable);
-    } else {
-      next = scanPage(root);
-      if (treeKey !== this.treeKey) this.classifyKey = '';
-      this.treeKey = treeKey;
-      this.regionKey = regionKey;
-    }
-    this.treeNode = tree;
-    this.regionNodes = regions;
+    const next = scanPage(root, this.catalog.files());
+    const menus = filterMenus(root);
+    const firstObservation = !this.metadataWatch.ready;
+    const metadataOpportunity = consumeMetadataOpportunity(this.metadataWatch, next, menus.length > 0) || firstObservation;
     if (!next.supported) {
       if (metadataOpportunity) this.refreshMetadata();
       this.applied = null;
-      this.treeKey = null;
-      this.regionKey = '';
       this.classifyKey = '';
-      this.treeNode = null;
-      this.regionNodes = [];
       this.clearInjected(true);
       if (excludedFacetCount(this.filters) > 0) {
         showUnavailable(root, next.reason);
@@ -275,25 +232,24 @@ export class ReviewSession {
       return;
     }
 
-    retainNativeOwners(next, this.observedOwners);
+    const structureChanged = pageNodesChanged(this.snapshot, next);
     this.catalog.merge(next.files);
-    refreshViewedState(next, this.catalog.files());
-    this.unavailable = next.unavailable;
-    const catalogSnapshot: SupportedSnapshot = {
+    const catalogSnapshot = {
       ...next,
-      files: this.catalog.files(),
+      files: this.catalog.files().filter((file) => !next.unavailable.has(file.path)),
     };
     this.snapshot = catalogSnapshot;
     if (this.reopenStaleMetadata() || metadataOpportunity) this.refreshMetadata();
     removeUnavailable(this.options.root);
     this.classifyIfNeeded(catalogSnapshot);
-    this.presentView(catalogSnapshot, structureChanged);
+    this.presentView(catalogSnapshot, structureChanged, menus);
   }
 
   /** Computes the desired view, then writes only what differs from the applied one. */
   private presentView(
     catalogSnapshot: SupportedSnapshot,
     structureChanged: boolean,
+    menus: HTMLElement[],
   ): void {
     const root = this.options.root;
     const { pending: defaultViewedPaths, outstanding } = autoViewWork(
@@ -301,9 +257,10 @@ export class ReviewSession {
     );
     const generatedDefaultBusy = this.defaultViewedInFlight > 0 || defaultViewedPaths.length > 0;
     if (!generatedDefaultBusy && !outstanding) this.autoViewNotice.done();
-    const menus = filterMenus(root);
     const plan = planView({
       files: catalogSnapshot.files,
+      filterablePaths: catalogSnapshot.filterablePaths,
+      unavailablePaths: catalogSnapshot.unavailable.keys(),
       filters: this.filters,
       filterDefaults: this.options.filterDefaults,
       generatedDefaultBusy,
@@ -321,29 +278,23 @@ export class ReviewSession {
     const change = changedSurfaces(this.applied, plan);
     this.applied = plan;
     const pageStale = structureChanged || change.page;
-    const staleMenus = change.menu ? menus : menus.filter(menuNeedsRemount);
+    const staleMenus = change.menu ? menus : menus.filter(menuNeedsRepair);
     if (!resetMoved && !pageStale && staleMenus.length === 0 && defaultViewedPaths.length === 0) {
       this.reattachObservers();
       return;
     }
-    if (pageStale) this.applyPage(catalogSnapshot);
+    if (pageStale) {
+      this.presenter.apply(catalogSnapshot, plan.page);
+      mountViewedActions(
+        catalogSnapshot, (target, viewed, paths) => this.batch(target, viewed, paths), plan.page.actions,
+      );
+    }
     if (defaultViewedPaths.length > 0) this.enqueueDefaultViewed(defaultViewedPaths);
-    for (const menu of staleMenus) this.mountMenu(menu, catalogSnapshot, generatedDefaultBusy);
+    for (const menu of staleMenus) this.mountMenu(menu, plan.menu);
     if (measureRedraws) root.dispatchEvent(new Event(writesEvent));
     this.sawFilterMenu = menus.some((menu) => menu.isConnected && menu.dataset.diffseekMenuOwned === 'true');
     this.reattachObservers();
     this.emitReconciled();
-  }
-
-  private applyPage(snapshot: SupportedSnapshot): void {
-    const index = new ReviewIndex(snapshot.files);
-    this.presenter.apply(snapshot, this.filters, index);
-    mountViewedActions(
-      snapshot,
-      (target, viewed, paths) => this.batch(target, viewed, paths),
-      index,
-      this.filters,
-    );
   }
 
   private reattachObservers(): void {
@@ -419,17 +370,10 @@ export class ReviewSession {
       });
   }
 
-  private mountMenu(
-    menu: HTMLElement,
-    snapshot: SupportedSnapshot,
-    generatedDefaultBusy: boolean,
-  ): void {
-    mountFilterMenu(menu, {
-      files: snapshot.files,
+  private mountMenu(menu: HTMLElement, plan: ViewPlan['menu']): void {
+    mountFilterMenu(menu, plan, {
       filters: this.filters,
       filterDefaults: this.options.filterDefaults,
-      generatedDefaultBusy,
-      countsSettling: countsSettling(this.options.settledCounts, this.options.review.key),
       onChange: () => this.schedule(),
       onFilterDefaultChange: (_facet, state) =>
         this.rememberFilterDefault(state),

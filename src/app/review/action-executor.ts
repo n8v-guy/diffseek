@@ -11,7 +11,6 @@ export type ViewedCommand = {
   generation: number;
   viewed: boolean;
   paths: string[];
-  onProgress?: (completed: number, requested: number) => void;
 };
 
 type CurrentReviewState = {
@@ -23,7 +22,7 @@ type CurrentReviewState = {
 type ViewedActionExecutorOptions = {
   current: () => CurrentReviewState | null;
   beforeExecute?: () => Promise<void>;
-  markFiles?: typeof markViewed;
+  markFile?: typeof markViewed;
 };
 
 export class ViewedActionExecutor {
@@ -33,12 +32,12 @@ export class ViewedActionExecutor {
   private readonly revisions = new Map<string, number>();
   private readonly current: () => CurrentReviewState | null;
   private readonly beforeExecute: () => Promise<void>;
-  private readonly markFiles: typeof markViewed;
+  private readonly markFile: typeof markViewed;
 
   constructor(options: ViewedActionExecutorOptions) {
     this.current = options.current;
     this.beforeExecute = options.beforeExecute ?? (() => Promise.resolve());
-    this.markFiles = options.markFiles ?? markViewed;
+    this.markFile = options.markFile ?? markViewed;
   }
 
   enqueue(command: ViewedCommand): Promise<ActionResult | null> {
@@ -78,15 +77,10 @@ export class ViewedActionExecutor {
       completed: [],
       failed: [],
     };
-    let processed = 0;
 
     for (const path of command.paths) {
       if (this.superseded(epoch, controller.signal)) return null;
-      if (revisions.get(path) !== this.revision(path)) {
-        processed += 1;
-        command.onProgress?.(processed, result.requested);
-        continue;
-      }
+      if (revisions.get(path) !== this.revision(path)) continue;
       const current = this.current();
       if (
         !current ||
@@ -96,18 +90,11 @@ export class ViewedActionExecutor {
         return null;
       }
 
-      const update = await this.markFiles(
-        current.snapshot,
-        [path],
-        command.viewed,
-        { signal: controller.signal },
+      const completed = await this.markFile(
+        current.snapshot, path, command.viewed, { signal: controller.signal },
       );
-      if (this.superseded(epoch, controller.signal)) return null;
-      if (!this.isCurrent(command)) return null;
-      result.completed.push(...update.completed);
-      result.failed.push(...update.failed);
-      processed += 1;
-      command.onProgress?.(processed, result.requested);
+      if (this.superseded(epoch, controller.signal) || !this.isCurrent(command)) return null;
+      (completed ? result.completed : result.failed).push(path);
     }
 
     if (this.active === controller) this.active = null;

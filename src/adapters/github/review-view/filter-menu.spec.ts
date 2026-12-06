@@ -1,10 +1,22 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { emptyFacetExclusions } from '@diffseek/review';
+import { emptyFacetExclusions, planView } from '@diffseek/review';
 import type { FileRecord, FilterState } from '@diffseek/review';
 
-import { mountFilterMenu } from './filter-menu';
+import { mountFilterMenu as mount } from './filter-menu';
+
+function mountFilterMenu(
+  element: HTMLElement,
+  options: Parameters<typeof mount>[2] & {
+    files: FileRecord[];
+    countsSettling?: boolean;
+    generatedDefaultBusy?: boolean;
+  },
+): void {
+  const plan = planView({ ...options, filterablePaths: new Set(options.files.map(({ path }) => path)) });
+  mount(element, plan.menu, options);
+}
 
 function fileAt(index: number): FileRecord {
   const record = files[index];
@@ -21,7 +33,7 @@ const files: FileRecord[] = [
     generated: false,
     status: 'modified',
     viewed: false,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'groups', value: 'Tests' },
       { facet: 'owners', value: '@owner' },
@@ -38,7 +50,7 @@ const files: FileRecord[] = [
     generated: true,
     status: 'added',
     viewed: true,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'viewed', value: 'true' },
       { facet: 'groups', value: 'Docs' },
@@ -56,7 +68,7 @@ const files: FileRecord[] = [
     generated: false,
     status: 'modified',
     viewed: false,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [
       { facet: 'owners', value: 'Unmapped' },
       { facet: 'generated', value: 'false' },
@@ -808,7 +820,7 @@ describe('generated default busy row', () => {
       {
         ...fileAt(1),
         viewed: false,
-        capabilities: { collapse: true, viewed: true },
+        capabilities: { viewed: true },
         labels: fileAt(1).labels.filter((label) => label.facet !== 'viewed'),
       },
     ];

@@ -1,42 +1,46 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { emptyFacetExclusions, ReviewIndex } from '@diffseek/review';
+import { emptyFacetExclusions, planView } from '@diffseek/review';
 
 import fixture from './fixtures/github-pr.html?raw';
 import { scanPage } from './page-adapter';
 import {
   markViewed,
-  mountViewedActions,
+  mountViewedActions as mount,
 } from './viewed-actions';
+
+function mountViewedActions(
+  snapshot: Parameters<typeof mount>[0],
+  onAction: Parameters<typeof mount>[1],
+  filters = emptyFacetExclusions(),
+): void {
+  const plan = planView({
+    files: snapshot.files, filters, filterablePaths: snapshot.filterablePaths,
+  });
+  mount(snapshot, onAction, plan.page.actions);
+}
 
 describe('viewed actions', () => {
   beforeEach(() => {
     document.documentElement.innerHTML = fixture;
   });
 
-  it('uses existing controls sequentially and verifies their state', async () => {
+  it('resolves a replacement control before clicking', async () => {
     const snapshot = scanPage(document);
     if (!snapshot.supported) throw new Error(snapshot.reason);
-    for (const path of ['src/app.ts', 'src/new.ts']) {
-      const button = snapshot.viewedControl(path);
-      button?.addEventListener('click', () => {
-        button.setAttribute('aria-pressed', 'true');
-        button.setAttribute('aria-label', 'Viewed');
-      });
-    }
-
-    const result = await markViewed(
-      snapshot,
-      ['src/app.ts', 'src/new.ts'],
-      true,
-      { timeoutMs: 20 },
-    );
-
-    expect(result).toEqual({
-      requested: 2,
-      completed: ['src/app.ts', 'src/new.ts'],
-      failed: [],
+    const panel = document.getElementById('diff-app');
+    if (!panel) throw new Error('Missing fixture panel');
+    const replacement = panel.cloneNode(true) as HTMLElement;
+    const button = replacement.querySelector('button[aria-label="Not Viewed"]');
+    if (!button) throw new Error('Missing fixture control');
+    panel.replaceWith(replacement);
+    button.addEventListener('click', () => {
+      button.setAttribute('aria-pressed', 'true');
+      button.setAttribute('aria-label', 'Viewed');
     });
+
+    await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(true);
+    expect(document.querySelector('#diff-app button[aria-label="Viewed"]')).toBe(button);
   });
 
   it('reports a control that GitHub does not confirm without retrying', async () => {
@@ -46,39 +50,28 @@ describe('viewed actions', () => {
     const clicks = vi.fn();
     button?.addEventListener('click', clicks);
 
-    const result = await markViewed(snapshot, ['src/app.ts'], true, {
+    const result = await markViewed(snapshot, 'src/app.ts', true, {
       timeoutMs: 5,
     });
 
     expect(clicks).toHaveBeenCalledOnce();
-    expect(result.completed).toEqual([]);
-    expect(result.failed).toEqual(['src/app.ts']);
+    expect(result).toBe(false);
   });
 
-  it('continues with supported files after a viewed control is unavailable', async () => {
-    document
-      .querySelector('#diff-app button[aria-label="Not Viewed"]')
-      ?.remove();
+  it('does not click loading or ambiguous panels that arrive after observation', async () => {
     const snapshot = scanPage(document);
     if (!snapshot.supported) throw new Error(snapshot.reason);
-    const supported = snapshot.viewedControl('src/new.ts');
-    supported?.addEventListener('click', () => {
-      supported.setAttribute('aria-pressed', 'true');
-      supported.setAttribute('aria-label', 'Viewed');
-    });
+    const panel = document.getElementById('diff-app');
+    if (!panel) throw new Error('Missing fixture panel');
+    const clicks = vi.fn();
+    panel.addEventListener('click', clicks);
+    panel.setAttribute('aria-label', 'Loading src/app.ts');
+    await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(false);
 
-    const result = await markViewed(
-      snapshot,
-      ['src/app.ts', 'src/new.ts'],
-      true,
-      { timeoutMs: 20 },
-    );
-
-    expect(result).toEqual({
-      requested: 2,
-      completed: ['src/new.ts'],
-      failed: ['src/app.ts'],
-    });
+    panel.removeAttribute('aria-label');
+    panel.after(panel.cloneNode(true));
+    await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(false);
+    expect(clicks).not.toHaveBeenCalled();
   });
 
   it('confirms state on the viewed control GitHub replaces after the click', async () => {
@@ -92,12 +85,11 @@ describe('viewed actions', () => {
       button.replaceWith(replacement);
     });
 
-    const result = await markViewed(snapshot, ['src/app.ts'], true, {
+    const result = await markViewed(snapshot, 'src/app.ts', true, {
       timeoutMs: 20,
     });
 
-    expect(result.completed).toEqual(['src/app.ts']);
-    expect(result.failed).toEqual([]);
+    expect(result).toBe(true);
   });
 
   it('confirms state when GitHub replaces the header wrapper after the click', async () => {
@@ -117,22 +109,47 @@ describe('viewed actions', () => {
       wrapper.replaceWith(next);
     });
 
-    const result = await markViewed(snapshot, ['src/app.ts'], true, {
+    const result = await markViewed(snapshot, 'src/app.ts', true, {
       timeoutMs: 20,
     });
 
-    expect(result.completed).toEqual(['src/app.ts']);
-    expect(result.failed).toEqual([]);
+    expect(result).toBe(true);
+  });
+
+  it('confirms state on a new panel after the clicked panel detaches', async () => {
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
+    const path = 'src/app.ts';
+    const panel = document.getElementById('diff-app');
+    const button = snapshot.viewedControl(path);
+    if (!panel || !button) throw new Error('Missing fixture control');
+    const next = panel.cloneNode(true) as HTMLElement;
+    const live = next.querySelector('button[aria-label="Not Viewed"]');
+    if (!live) throw new Error('Missing replacement control');
+    button.addEventListener('click', () => {
+      const host = panel.parentElement;
+      panel.remove();
+      queueMicrotask(() => {
+        live.setAttribute('aria-label', 'Viewed');
+        live.setAttribute('aria-pressed', 'true');
+        host?.append(next);
+      });
+    });
+
+    const result = await markViewed(snapshot, path, true, { timeoutMs: 30 });
+
+    expect(document.querySelector('#diff-app button[aria-label="Viewed"]')).toBe(live);
+    expect(result).toBe(true);
   });
 
   it('overlays every file and folder icon with deterministic viewed actions', () => {
-    const snapshot = scanPage(document);
-    if (!snapshot.supported) throw new Error(snapshot.reason);
     document.querySelector('[role="tree"]')?.insertAdjacentHTML(
       'afterbegin',
       '<li id="src" role="treeitem" aria-label="src">' +
         '<div class="tree-item-visual" aria-hidden="true"><svg class="octicon octicon-file-directory-fill"></svg></div></li>',
     );
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
     const onAction = vi.fn();
 
     mountViewedActions(snapshot, onAction);
@@ -178,13 +195,13 @@ describe('viewed actions', () => {
   });
 
   it('uses an eclipse for a partly viewed folder and skips hidden files', () => {
-    const snapshot = scanPage(document);
-    if (!snapshot.supported) throw new Error(snapshot.reason);
     document.querySelector('[role="tree"]')?.insertAdjacentHTML(
       'afterbegin',
       '<li id="src" role="treeitem" aria-label="src">' +
         '<div class="tree-item-visual" aria-hidden="true"><svg class="octicon octicon-file-directory-fill"></svg></div></li>',
     );
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
     const app = snapshot.files.find((file) => file.path === 'src/app.ts');
     const created = snapshot.files.find((file) => file.path === 'src/new.ts');
     const generated = snapshot.files.find((file) => file.path === 'src/generated.ts');
@@ -198,7 +215,7 @@ describe('viewed actions', () => {
     filters.get('generated')?.add('true');
     const onAction = vi.fn();
 
-    mountViewedActions(snapshot, onAction, new ReviewIndex(snapshot.files), filters);
+    mountViewedActions(snapshot, onAction, filters);
     const folder = document.querySelector<HTMLElement>(
       '#src [data-diffseek-viewed-action="true"]',
     );
@@ -224,13 +241,13 @@ describe('viewed actions', () => {
   });
 
   it('clears viewed state for a filled folder', () => {
-    const snapshot = scanPage(document);
-    if (!snapshot.supported) throw new Error(snapshot.reason);
     document.querySelector('[role="tree"]')?.insertAdjacentHTML(
       'afterbegin',
       '<li id="src" role="treeitem" aria-label="src">' +
         '<div class="tree-item-visual" aria-hidden="true"><svg class="octicon octicon-file-directory-fill"></svg></div></li>',
     );
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
     for (const path of ['src/app.ts', 'src/new.ts', 'src/generated.ts']) {
       const file = snapshot.files.find((candidate) => candidate.path === path);
       if (!file) throw new Error(`Missing ${path}`);

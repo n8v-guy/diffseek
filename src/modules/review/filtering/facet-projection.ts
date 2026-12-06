@@ -1,73 +1,37 @@
 import type { LabelFacet } from '../classification/labels';
-import type { FileRecord, FilterState } from '../model/file';
+import type { FileRecord } from '../model/file';
 
-import { matchesFacets } from './facets';
-import {
-  addCountedFile,
-  bucketActionPaths,
-  emptyCountBucket,
-  viewedMark,
-  type CountBucket,
-  type ViewedMark,
-} from './viewed-scope';
+import { facetSortGroup } from './facets';
+import { addCountedFile, emptyCountBucket, type CountBucket } from './viewed-scope';
 
-export type FacetProjection = {
-  counted: number;
-  paths: string[];
+type FacetBucket = {
   total: number;
-  viewedCount: number;
-  viewedState: ViewedMark;
   visible: number;
+  order: number;
+  viewed: CountBucket;
 };
 
-export function projectFacet(
-  facet: LabelFacet,
+export function projectFacets(
   files: readonly FileRecord[],
-  filters: FilterState,
-): Map<string, FacetProjection> {
-  const rows = new Map<
-    string,
-    {
-      total: number;
-      visible: number;
-      bucket: CountBucket;
-    }
-  >();
+  hidden: ReadonlySet<string>,
+): Map<LabelFacet, Map<string, FacetBucket>> {
+  const facets = new Map<LabelFacet, Map<string, FacetBucket>>();
   for (const file of files) {
-    const values = new Set(
-      file.labels
-        .filter((label) => label.facet === facet)
-        .map((label) => label.value),
-    );
-    const visible = matchesFacets(file.labels, filters);
-    const counted = file.capabilities.viewed;
-    for (const value of values) {
-      const row = rows.get(value) ?? {
-        total: 0,
-        visible: 0,
-        bucket: emptyCountBucket(),
-      };
-      row.total += 1;
-      if (visible) row.visible += 1;
-      if (counted) addCountedFile(row.bucket, file);
+    const seen = new Set<FacetBucket>();
+    for (const label of file.labels) {
+      const { facet, value } = label;
+      const rows = facets.get(facet) ?? new Map<string, FacetBucket>();
+      facets.set(facet, rows);
+      const order = facetSortGroup(facet, label);
+      const row = rows.get(value) ?? { total: 0, visible: 0, order, viewed: emptyCountBucket() };
+      row.order = Math.min(row.order, order);
       rows.set(value, row);
+      if (seen.has(row)) continue;
+      seen.add(row);
+      row.total += 1;
+      if (!hidden.has(file.path)) row.visible += 1;
+      if (file.capabilities.viewed) addCountedFile(row.viewed, file);
     }
   }
-
-  return new Map(
-    [...rows].map(([value, row]) => {
-      const viewedState = viewedMark(row.bucket.viewed, row.bucket.counted);
-      return [
-        value,
-        {
-          counted: row.bucket.counted,
-          paths: bucketActionPaths(row.bucket),
-          total: row.total,
-          viewedCount: row.bucket.viewed,
-          viewedState,
-          visible: row.visible,
-        },
-      ];
-    }),
-  );
+  return facets;
 }

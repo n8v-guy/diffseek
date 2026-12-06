@@ -30,10 +30,16 @@ export function viewedMark(viewed: number, counted: number): ViewedMark {
 }
 
 /** Paths the click will change. Filled clears every counted file; otherwise only unread ones. */
-export function bucketActionPaths(bucket: CountBucket): string[] {
+function bucketActionPaths(bucket: CountBucket): string[] {
   return viewedMark(bucket.viewed, bucket.counted) === 'filled'
     ? bucket.countedPaths
     : bucket.unreadPaths;
+}
+
+export type ViewedScope = { counted: number; viewedCount: number; paths: string[] };
+
+export function viewedScope(bucket: CountBucket): ViewedScope {
+  return { counted: bucket.counted, viewedCount: bucket.viewed, paths: bucketActionPaths(bucket) };
 }
 
 /** Tree folders: markable files that pass every filter except Viewed's hiding. */

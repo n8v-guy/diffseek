@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  pageNodesChanged,
   queuePanelReconcile,
   type PanelReconcileSchedule,
 } from './session-observation';
@@ -40,13 +39,4 @@ describe('panel reconcile scheduling', () => {
     expect(runs).toBe(2);
   });
 
-  it('detects a replaced file tree or diff region node', () => {
-    const tree = document.createElement('ul');
-    const region = document.createElement('div');
-    expect(pageNodesChanged(null, tree, [], [region])).toBe(true);
-    expect(pageNodesChanged(tree, tree, [region], [region])).toBe(false);
-    expect(pageNodesChanged(tree, tree, [region], [document.createElement('div')])).toBe(
-      true,
-    );
-  });
 });

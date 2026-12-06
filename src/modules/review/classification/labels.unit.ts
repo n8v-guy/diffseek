@@ -151,7 +151,7 @@ function file(path: string, extension: string | null): FileRecord {
     generated: false,
     status: 'added',
     viewed: false,
-    capabilities: { collapse: true, viewed: true },
+    capabilities: { viewed: true },
     labels: [],
   };
 }

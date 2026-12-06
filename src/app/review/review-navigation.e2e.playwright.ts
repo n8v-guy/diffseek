@@ -195,11 +195,21 @@ test('stays idempotent through a deterministic native-extension action storm', a
   await page.evaluate(() => {
     const tree = document.querySelector('[role="tree"]');
     tree?.replaceWith(tree.cloneNode(true));
-    const menu = document.querySelector('[role="menu"]');
-    menu?.replaceWith(menu.cloneNode(true));
+    const root = document.querySelector<HTMLElement>('[data-diffseek="filters"]');
+    const clone = root?.cloneNode(true) as HTMLElement | undefined;
+    if (!clone) throw new Error('Missing DiffSeek menu');
+    clone.dataset.fixtureClone = 'true';
+    root?.replaceWith(clone);
   });
   await expect(page.locator('[data-diffseek-viewed-action]')).toHaveCount(7);
-  await expect(page.locator('[data-diffseek="filters"]')).toHaveCount(1);
+  await untilDom(page, {
+    kind: 'present', selector: '[data-diffseek="filters"]:not([data-fixture-clone])',
+  }, 5_000, 'live menu replaced its cloned root');
+  await code.click();
+  await untilDom(page, {
+    kind: 'attr', selector: '#diff-app', name: 'data-diffseek-filtered-out', value: 'true',
+  }, 5_000, 'repaired menu checkbox filters Code');
+  await code.click();
 
   await page.evaluate(() => {
     document.documentElement.dataset.nativeDelay = '75';
@@ -207,6 +217,25 @@ test('stays idempotent through a deterministic native-extension action storm', a
   await markAllViewed(page);
   await expect(page.locator('[data-diffseek="filters"]')).toHaveCount(1);
   await expect(page.locator('[data-diffseek-filtered-out]')).toHaveCount(0);
+});
+
+test('hides a native row appended beside the owned menu', async ({ extension: { openPull } }) => {
+  const page = await openPull(5);
+  await page.getByLabel('Filter options').click();
+  const root = '[data-diffseek="filters"]';
+  await untilDom(page, { kind: 'present', selector: root }, 5_000, 'owned menu opened');
+  await page.evaluate((selector) => {
+    const owned = document.querySelector(selector);
+    if (!owned) throw new Error('Missing DiffSeek menu');
+    const row = document.createElement('li');
+    row.id = 'fixture-native-row';
+    row.textContent = 'New native filter';
+    owned.after(row);
+  }, root);
+  await untilDom(page, {
+    kind: 'attr', selector: '#fixture-native-row', name: 'data-diffseek-native-hidden', value: 'true',
+  }, 5_000, 'appended native row hidden');
+  await expect(page.locator('#fixture-native-row')).toBeHidden();
 });
 
 test('retains collapsed folders and marks hidden files in a category', async ({ extension: { openPull } }) => {
@@ -301,7 +330,12 @@ test('retains collapsed folders and marks hidden files in a category', async ({ 
   await page
     .locator('[data-filter-kind="viewed"][data-filter-value="true"]')
     .click();
-  await expect(codeCounter).toHaveText('0/3');
+  await untilDom(page, {
+    kind: 'attr', selector: '#diff-viewed', name: 'data-diffseek-filtered-out', value: 'true',
+  }, 5_000, 'viewed filter applied while folder rows are unmounted');
+  await expect(page.locator('#diff-app')).toBeVisible();
+  await expect(page.locator('#diff-new')).toBeVisible();
+  await expect(codeCounter).toHaveText('2/3');
   await expect(codeViewed).toHaveAttribute(
     'aria-label',
     'Unmark all',

@@ -3,7 +3,7 @@ import type {
   FilterDefaultState,
   RememberedFilterFacet,
 } from '@diffseek/browser';
-import type { LabelFacet } from '@diffseek/review';
+import type { LabelFacet, MenuRow } from '@diffseek/review';
 
 import { syncAttribute } from '../sync-attribute';
 
@@ -20,16 +20,10 @@ export type FilterDefaultOptions = {
 
 export function applyCheckedState(
   item: HTMLButtonElement,
-  options: FilterDefaultOptions,
+  { facet, checked }: Pick<MenuRow, 'facet' | 'checked'>,
 ): void {
-  const remembered =
-    isRememberedFilterFacet(options.facet) &&
-    options.filterDefaults?.hidden.has(options.facet);
-  const checked = remembered
-    ? 'mixed'
-    : String(!options.excluded.has(options.value));
   syncAttribute(item, 'aria-checked', checked);
-  if (!isRememberedFilterFacet(options.facet)) return;
+  if (!isRememberedFilterFacet(facet)) return;
   const current = cycleIndex(checked);
   syncAttribute(
     item,
@@ -38,7 +32,7 @@ export function applyCheckedState(
       .map((step, index) => `${index === current ? '●' : '○'} ${step}`)
       .join('\n'),
   );
-  const name = options.facet === 'generated' ? 'Generated' : 'Viewed';
+  const name = facet === 'generated' ? 'Generated' : 'Viewed';
   const currentStep = cycleSteps.at(current) ?? cycleSteps[0];
   const nextStep =
     cycleSteps.at((current + 1) % cycleSteps.length) ?? cycleSteps[0];
@@ -49,22 +43,22 @@ export function applyCheckedState(
   );
 }
 
-export function cycleFilterDefault(options: FilterDefaultOptions): boolean {
+export function cycleFilterDefault(options: FilterDefaultOptions): MenuRow['checked'] | null {
   const defaults = options.filterDefaults;
-  if (!isRememberedFilterFacet(options.facet) || !defaults) return false;
+  if (!isRememberedFilterFacet(options.facet) || !defaults) return null;
   if (defaults.hidden.has(options.facet)) {
     defaults.hidden.delete(options.facet);
     options.excluded.delete(options.value);
     options.onFilterDefaultChange?.(options.facet, 'shown');
-    return true;
+    return 'true';
   }
   if (options.excluded.has(options.value)) {
     defaults.hidden.add(options.facet);
     options.onFilterDefaultChange?.(options.facet, 'hidden');
-    return true;
+    return 'mixed';
   }
   options.excluded.add(options.value);
-  return true;
+  return 'false';
 }
 
 const cycleSteps = ['Show now', 'Hide now', 'Always hide'] as const;

@@ -1,8 +1,4 @@
-import {
-  type FilterState,
-  matchesFacets,
-  ReviewIndex,
-} from '@diffseek/review';
+import type { PagePlan } from '@diffseek/review';
 
 import { loadingDiffRegionSelector, type PageSnapshot } from '../review-page/page-adapter';
 
@@ -12,30 +8,18 @@ export class ReviewPresenter {
   /** Elements this session marked, including any later detached from the document. */
   private readonly marked = new Set<HTMLElement>();
 
-  apply(
-    snapshot: SupportedSnapshot,
-    filters: FilterState,
-    index = new ReviewIndex(snapshot.files),
-  ): void {
-    const visiblePaths = new Set<string>();
+  apply(snapshot: SupportedSnapshot, plan: PagePlan): void {
+    const visible = new Set(plan.visibleItems);
+    for (const row of snapshot.rows) this.setFilteredOut(row, !visible.has(row.id));
 
-    for (const file of snapshot.files) {
-      const treeItem = snapshot.treeItem(file.path);
-      const region = snapshot.region(file.path);
-      const hide = region != null && !matchesFacets(file.labels, filters);
-      if (!hide) visiblePaths.add(file.path);
-      if (treeItem) this.setFilteredOut(treeItem, hide);
-      if (region && (treeItem || !hide)) this.setFilteredOut(region, hide);
-    }
-
+    const hidden = new Set(plan.hiddenPaths.map((path) => snapshot.panels.get(path)));
+    for (const region of snapshot.regions) this.setFilteredOut(region, hidden.has(region));
     // A panel that starts loading in place is no longer in the snapshot.
     for (const element of this.marked) {
       if (element.isConnected && element.matches(loadingDiffRegionSelector)) {
         this.setFilteredOut(element, false);
       }
     }
-
-    this.updateFolders(snapshot, visiblePaths, index);
   }
 
   reset(root?: ParentNode | null): void {
@@ -47,24 +31,6 @@ export class ReviewPresenter {
       '[data-diffseek-filtered-out]',
     ) ?? []) {
       delete element.dataset.diffseekFilteredOut;
-    }
-  }
-
-  private updateFolders(
-    snapshot: SupportedSnapshot,
-    visiblePaths: Set<string>,
-    index: ReviewIndex,
-  ): void {
-    const visible = index.visibleItems([
-      ...visiblePaths,
-      ...snapshot.unavailable.keys(),
-    ]);
-    const tree = snapshot.tree();
-    const filePaths = new Set(snapshot.files.map((file) => file.path));
-    for (const item of tree?.querySelectorAll<HTMLElement>(
-      '[role="treeitem"][id]',
-    ) ?? []) {
-      if (!filePaths.has(item.id)) this.setFilteredOut(item, !visible.has(item.id));
     }
   }
 

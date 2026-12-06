@@ -7,8 +7,8 @@ filter and batch-mark without introducing a new review workflow.
 
 ## Product constraints
 
-- Integrate only into GitHub's existing file tree, filter menu, diffs, collapse
-  controls, and viewed controls.
+- Integrate only into GitHub's existing file tree, filter menu, diffs, and viewed
+  controls.
 - Preserve file order.
 - Hide non-matches in the tree and the diff.
 - Avoid GitHub's internal state and undocumented APIs.

@@ -65,6 +65,10 @@ export function classifyPageMutations(
   if (records.some(filterResetNeedsRepair) || records.some(isWatchedLabelRecord)) {
     return { immediate: true };
   }
+  // A cloned owned root carries DiffSeek's attributes, but loses its listeners.
+  if (records.some((record) => record.type === 'childList' && isFilterMenuElement(record.target))) {
+    return { immediate: true };
+  }
   const native = records.filter(isNativeMutation);
   if (native.length === 0) return null;
   if (native.some((record) => isImmediateRecord(record))) {

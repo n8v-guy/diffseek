@@ -47,7 +47,7 @@ type ReviewAppOptions = {
     options?: { revalidate?: boolean },
   ) => Promise<DefaultMetadata>;
   quietClock?: QuietClock;
-  markFiles?: typeof markViewed;
+  markFile?: typeof markViewed;
   readFilterDefaults?: () => Promise<FilterDefaults>;
   writeFilterDefaults?: (defaults: FilterDefaults) => Promise<void>;
 };
@@ -79,7 +79,7 @@ export async function startReviewApp(
     readPull:
       options.readPull ??
       ((review, base, read) => readPullMetadata(review, base, read)),
-    markFiles: options.markFiles ?? markViewed,
+    markFile: options.markFile ?? markViewed,
     readFilterDefaults: options.readFilterDefaults ?? readFilterDefaults,
     writeFilterDefaults: options.writeFilterDefaults ?? writeFilterDefaults,
   };
@@ -120,7 +120,7 @@ export async function startReviewApp(
       refreshDefault: dependencies.refreshDefault,
       readPull: dependencies.readPull,
       ...(options.quietClock ? { quietClock: options.quietClock } : {}),
-      markFiles: dependencies.markFiles,
+      markFile: dependencies.markFile,
       filterDefaults,
       writeFilterDefaults: dependencies.writeFilterDefaults,
       settledCounts,

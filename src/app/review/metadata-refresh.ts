@@ -1,9 +1,5 @@
 import type { RepositoryCache } from '@diffseek/browser';
-import {
-  fileTreeElement,
-  filterMenus,
-  treeStructureKey,
-} from '@diffseek/github';
+import type { PageSnapshot } from '@diffseek/github';
 import {
   pullMetadataPaths,
   unloadedMetadataPaths,
@@ -51,11 +47,11 @@ export function metadataRefreshState(): MetadataRefresh {
 /** First observation records the baseline and does not count as a retry. */
 export function consumeMetadataOpportunity(
   watch: MetadataWatch,
-  root: Document,
+  snapshot: PageSnapshot,
+  menuOpen: boolean,
 ): boolean {
-  const treeKey = treeStructureKey(root);
-  const tree = fileTreeElement(root);
-  const menuOpen = filterMenus(root).length > 0;
+  const treeKey = snapshot.supported ? snapshot.treeKey : null;
+  const tree = snapshot.supported ? snapshot.tree : null;
   const changed =
     watch.ready &&
     (treeKey !== watch.treeKey ||
