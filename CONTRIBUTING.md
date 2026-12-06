@@ -14,10 +14,11 @@ adapters and modules, and adapters use modules.
 - The app layer composes them into workflows scoped to one pull request.
 
 Dependency Cruiser enforces layer direction and public entry points.
-`pnpm typecheck` uses the editor's WXT-rooted TypeScript config for the strict,
-no-emit check in CI and before a push. Tests stay beside the code they protect.
-Browser end-to-end tests may orchestrate a flow without a matching product
-module. Shared tool configuration lives in one place.
+In CI and before a push, `pnpm typecheck` runs the project-reference declaration
+build, which isolates browser types in modules and adapters, then the whole-tree
+strict no-emit check previously run by `lint:tsc-strict`. Tests stay beside the
+code they protect. Browser end-to-end tests may orchestrate a flow without a
+matching product module. Shared tool configuration lives in one place.
 
 ## Dev setup, build, and test
 
