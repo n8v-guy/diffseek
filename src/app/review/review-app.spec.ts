@@ -96,6 +96,12 @@ function openMenu(): void {
   );
 }
 
+function viewedMenuCount(): string | undefined {
+  return document.querySelector(
+    '.diffseek-menu-row:has([data-filter-kind="viewed"]) .diffseek-menu-count',
+  )?.textContent;
+}
+
 function streamTreeItem(path: string): Promise<void> {
   return nextReconcile(() => {
     document.querySelector('[role="tree"]')?.insertAdjacentHTML('beforeend', `
@@ -1539,6 +1545,32 @@ describe('review app interactions', () => {
     app.stop();
   });
 
+  it('counts both viewed confirmations when the second click unmounts the first panel', async () => {
+    openMenu();
+    const app = await reviewApp(metadataSource('src/app.ts group=Batch\nsrc/new.ts group=Batch'));
+    const first = document.getElementById('diff-app');
+    for (const id of ['diff-app', 'diff-new']) {
+      const button = document.querySelector(`#${id} button[aria-label="Not Viewed"]`);
+      button?.addEventListener('click', () => {
+        if (id === 'diff-new') first?.remove();
+        button.setAttribute('aria-pressed', 'true');
+        button.setAttribute('aria-label', 'Viewed');
+      });
+    }
+    try {
+      await until(() => expect(viewedMenuCount()).toBe('1/1'));
+      document.querySelector<HTMLButtonElement>(
+        '[data-diffseek-menu-count-action][data-viewed-value="Batch"]',
+      )?.click();
+      await until(() => expect(document.querySelector('[data-diffseek="snackbars"]')?.textContent)
+        .toBe('All files in category marked viewed'));
+      expect(first?.isConnected).toBe(false);
+      await until(() => expect(viewedMenuCount()).toBe('3/3'));
+    } finally {
+      app.stop();
+    }
+  });
+
   it('keeps attribute-generated labels after GitHub loads the diff', async () => {
     openMenu();
     const app = await reviewApp({
@@ -1601,9 +1633,6 @@ describe('review app interactions', () => {
     if (!panel) throw new Error('Missing viewed fixture panel');
     const viewedAction = () => document.getElementById(path)
       ?.querySelector('[data-diffseek-viewed-action]');
-    const count = () => document.querySelector(
-      '.diffseek-menu-row:has([data-filter-kind="viewed"]) .diffseek-menu-count',
-    )?.textContent;
     openMenu();
     const app = await reviewApp({
       readFilterDefaults: async () => ({ hidden: new Set(['viewed']), viewed: new Set() }),
@@ -1611,14 +1640,14 @@ describe('review app interactions', () => {
     expect(filteredOut(path)).toBe(true);
     expect(filteredOut(panel.id)).toBe(true);
     expect(viewedAction()).not.toBeNull();
-    await until(() => expect(count()).toBe('0/1'));
+    await until(() => expect(viewedMenuCount()).toBe('0/1'));
 
     const label = panel.getAttribute('aria-label');
     await nextReconcile(() => panel.setAttribute('aria-label', `Loading ${path}`));
     expect(viewedAction()).toBeNull();
     expect(filteredOut(path)).toBe(false);
     expect(filteredOut(panel.id)).toBe(false);
-    expect(count()).toBe('1/1');
+    expect(viewedMenuCount()).toBe('1/1');
 
     await nextReconcile(() => {
       if (label == null) panel.removeAttribute('aria-label');
@@ -1626,7 +1655,7 @@ describe('review app interactions', () => {
     });
     expect(filteredOut(path)).toBe(true);
     expect(filteredOut(panel.id)).toBe(true);
-    expect(count()).toBe('0/1');
+    expect(viewedMenuCount()).toBe('0/1');
     app.stop();
   });
 

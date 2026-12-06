@@ -8,7 +8,13 @@ import {
 import { syncAttribute } from '../sync-attribute';
 
 import {
-  loadedDiffRegionSelector,
+  changedElementsMatch,
+  controlLabelIds,
+  diffHeaderSelector,
+  diffRegionSelector,
+  fileTreeItemSelector,
+  headerButtonSelector,
+  labelledByAttribute,
   type PageSnapshot,
   viewedControlState,
 } from './page-adapter';
@@ -28,24 +34,6 @@ export type ActionResult = {
 
 /** What a viewed batch covers; picks the toast wording. */
 export type ViewedTarget = 'file' | 'folder' | 'category' | 'auto-view';
-
-export async function markViewed(
-  snapshot: SupportedSnapshot,
-  path: string,
-  viewed: boolean,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {},
-): Promise<boolean> {
-  const resolveButton = () => snapshot.viewedControl(path);
-  const button = resolveButton();
-  if (!button || options.signal?.aborted) return false;
-  if (viewedControlState(button) === viewed) return true;
-
-  const confirmed = waitForViewedState(
-    resolveButton, button, viewed, options.timeoutMs ?? ignoredClickGuardMs, options.signal,
-  );
-  button.click();
-  return confirmed;
-}
 
 /**
  * Viewed toggles are drawn with CSS on GitHub's existing file/folder icon
@@ -168,13 +156,18 @@ function withinHitArea(anchor: Element, event: MouseEvent): boolean {
   );
 }
 
-function waitForViewedState(
-  resolveButton: () => HTMLButtonElement | null,
-  button: HTMLButtonElement,
+export async function markViewed(
+  snapshot: SupportedSnapshot,
+  path: string,
   viewed: boolean,
-  timeoutMs: number,
-  signal?: AbortSignal,
+  { signal, timeoutMs = ignoredClickGuardMs }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<boolean> {
+  let panel = diffRegionSelector;
+  const resolveButton = () => snapshot.viewedControl(path, (selector) => { panel = selector; });
+  const button = resolveButton();
+  if (!button || signal?.aborted) return false;
+  if (viewedControlState(button) === viewed) return true;
+
   return new Promise((resolve) => {
     const root = button.ownerDocument;
     const finish = (confirmed: boolean) => {
@@ -183,28 +176,44 @@ function waitForViewedState(
       signal?.removeEventListener('abort', abort);
       resolve(confirmed);
     };
-    const observer = new MutationObserver(() => {
+    const row = `${fileTreeItemSelector}#${CSS.escape(path)}`;
+    let replacements: string;
+    let watchedContent: string;
+    const observer = new MutationObserver((records) => {
+      if (!records.some((record) =>
+        record.type !== 'childList' || changedElementsMatch(record, replacements) ||
+        (record.target instanceof Element && (
+          record.target.closest(watchedContent) != null ||
+          (record.target.closest(panel) != null && changedElementsMatch(record, diffHeaderSelector))
+        )),
+      )) return;
       const current = resolveButton();
       if (current && viewedControlState(current) === viewed) finish(true);
-      else watch(current);
+      else watch();
     });
-    let scope: Element | undefined;
-    function watch(current: HTMLButtonElement | null): void {
-      const parent = current?.closest(loadedDiffRegionSelector)?.parentElement ?? root.body;
-      if (scope === parent) return;
-      scope = parent;
+
+    function watch(): void {
       observer.disconnect();
-      // A replacement may move out of the original panel container.
       observer.observe(root, { subtree: true, childList: true });
-      observer.observe(parent, {
+      const buttons = root.querySelectorAll<HTMLButtonElement>(`${panel} ${headerButtonSelector}`);
+      const ids = new Set([...buttons].flatMap(controlLabelIds));
+      const labels = [...ids].map((id) => `#${CSS.escape(id)}`);
+      replacements = [panel, row, ...labels].join(',');
+      watchedContent = [`${panel} ${diffHeaderSelector}`, ...labels].join(',');
+      root.querySelectorAll(panel).forEach((region) => observer.observe(region, {
         subtree: true,
-        attributes: true,
-        attributeFilter: [ariaLabelAttribute, ariaPressedAttribute, 'aria-labelledby', 'id'],
-      });
+        attributeFilter: [ariaLabelAttribute, ariaPressedAttribute, labelledByAttribute, 'id'],
+      }));
+      // The new control's pressed state and name may settle in separate mutations.
+      for (const id of ids) {
+        const label = root.getElementById(id);
+        if (label) observer.observe(label, { subtree: true, characterData: true, attributeFilter: ['id'] });
+      }
     }
     const timeout = setTimeout(() => finish(false), timeoutMs);
     const abort = () => finish(false);
     signal?.addEventListener('abort', abort, { once: true });
-    watch(button);
+    watch();
+    button.click();
   });
 }

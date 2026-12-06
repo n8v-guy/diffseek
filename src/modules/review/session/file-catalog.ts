@@ -23,6 +23,11 @@ export class FileCatalog {
     }
   }
 
+  setViewed(path: string, viewed: boolean): void {
+    const file = this.records.get(path);
+    if (file) file.viewed = viewed;
+  }
+
   files(): FileRecord[] {
     return [...this.records.values()];
   }

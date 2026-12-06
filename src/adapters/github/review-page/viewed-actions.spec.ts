@@ -47,7 +47,8 @@ describe('viewed actions', () => {
     const snapshot = scanPage(document);
     if (!snapshot.supported) throw new Error(snapshot.reason);
     const button = snapshot.viewedControl('src/app.ts');
-    const clicks = vi.fn();
+    const lookup = vi.spyOn(snapshot, 'viewedControl');
+    const clicks = vi.fn(() => document.body.append(document.createElement('span')));
     button?.addEventListener('click', clicks);
 
     const result = await markViewed(snapshot, 'src/app.ts', true, {
@@ -55,6 +56,7 @@ describe('viewed actions', () => {
     });
 
     expect(clicks).toHaveBeenCalledOnce();
+    expect(lookup).toHaveBeenCalledOnce();
     expect(result).toBe(false);
   });
 
@@ -114,6 +116,36 @@ describe('viewed actions', () => {
     });
 
     expect(result).toBe(true);
+  });
+
+  it('confirms a replacement once its external aria-labelledby text changes', async () => {
+    const snapshot = scanPage(document);
+    if (!snapshot.supported) throw new Error(snapshot.reason);
+    const path = 'src/app.ts';
+    const button = snapshot.viewedControl(path);
+    if (!button?.parentElement) throw new Error('Missing fixture control');
+    const label = document.createElement('span');
+    label.id = 'viewed-label';
+    const text = document.createTextNode('Not Viewed');
+    label.append(text);
+    document.body.append(label);
+    const next = button.cloneNode(true) as HTMLButtonElement;
+    next.removeAttribute('aria-label');
+    next.setAttribute('aria-labelledby', label.id);
+    next.setAttribute('aria-pressed', 'true');
+    const replaced = Promise.withResolvers<undefined>();
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      replaced.resolve(undefined);
+    });
+    observer.observe(button.parentElement, { childList: true });
+    button.addEventListener('click', () => button.replaceWith(next));
+
+    const result = markViewed(snapshot, path, true, { timeoutMs: 100 });
+    await replaced.promise;
+    text.data = 'Viewed';
+
+    expect(await result).toBe(true);
   });
 
   it('confirms state on a new panel after the clicked panel detaches', async () => {

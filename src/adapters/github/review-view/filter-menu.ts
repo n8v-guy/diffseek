@@ -45,7 +45,7 @@ export function mountFilterMenu(
   plan: MenuPlan,
   options: FilterMenuOptions,
 ): void {
-  if (clearNativeFilters(menu)) return;
+  if (menu.dataset.diffseekMenuOwned !== 'true' && clearNativeFilters(menu)) return;
   const focused = focusedItem(menu);
   const owned = ownedRoots.get(menu);
   const mounted = owned?.parentElement === menu ? owned : undefined;

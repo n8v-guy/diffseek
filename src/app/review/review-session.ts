@@ -149,6 +149,7 @@ export class ReviewSession {
           : null,
       beforeExecute: () => afterNextPaint(options.root),
       markFile: options.markFile,
+      onConfirmed: (path, viewed) => this.catalog.setViewed(path, viewed),
     });
     this.onNativeClick = (event) => {
       const path = this.snapshot?.nativeViewedPath(event);

@@ -192,26 +192,28 @@ test('stays idempotent through a deterministic native-extension action storm', a
   await expect(app).toBeVisible();
   await expect(app.locator('button[aria-label="Collapse file"]')).toHaveCount(1);
 
+  const owned = '[data-diffseek="filters"]';
+  for (const selector of ['[role="menu"]', owned]) {
+    await page.evaluate(({ target, root }) => {
+      const element = document.querySelector(target);
+      if (!element) throw new Error('Missing filter menu');
+      const clone = element.cloneNode(true) as HTMLElement;
+      (clone.querySelector(root) ?? clone).setAttribute('data-fixture-clone', 'true');
+      element.replaceWith(clone);
+    }, { target: selector, root: owned });
+    await untilDom(page, {
+      kind: 'present', selector: `${owned}:not([data-fixture-clone])`,
+    }, 5_000, `repaired filter menu after replacing ${selector}`);
+    await code.click();
+    await untilDom(page, {
+      kind: 'attr', selector: '#diff-app', name: 'data-diffseek-filtered-out', value: 'true',
+    }, 5_000, 'repaired menu checkbox filters Code');
+    await code.click();
+    await untilDom(page, { kind: 'present', selector: '#diff-app' }, 5_000, 'Code is visible again');
+  }
   await page.evaluate(() => {
     const tree = document.querySelector('[role="tree"]');
     tree?.replaceWith(tree.cloneNode(true));
-    const root = document.querySelector<HTMLElement>('[data-diffseek="filters"]');
-    const clone = root?.cloneNode(true) as HTMLElement | undefined;
-    if (!clone) throw new Error('Missing DiffSeek menu');
-    clone.dataset.fixtureClone = 'true';
-    root?.replaceWith(clone);
-  });
-  await expect(page.locator('[data-diffseek-viewed-action]')).toHaveCount(7);
-  await untilDom(page, {
-    kind: 'present', selector: '[data-diffseek="filters"]:not([data-fixture-clone])',
-  }, 5_000, 'live menu replaced its cloned root');
-  await code.click();
-  await untilDom(page, {
-    kind: 'attr', selector: '#diff-app', name: 'data-diffseek-filtered-out', value: 'true',
-  }, 5_000, 'repaired menu checkbox filters Code');
-  await code.click();
-
-  await page.evaluate(() => {
     document.documentElement.dataset.nativeDelay = '75';
   });
   await markAllViewed(page);

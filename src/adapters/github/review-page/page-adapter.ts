@@ -11,7 +11,8 @@ export const fileTreeSelector = '[role="tree"][aria-label="File Tree"]';
 export const fileTreeItemSelector = '[role="treeitem"]';
 const treeRowSelector = `${fileTreeItemSelector}[id]`;
 const fileLinkSelector = 'a[href^="#diff-"]';
-const headerButtonSelector = `${diffHeaderSelector} button`;
+export const headerButtonSelector = `${diffHeaderSelector} button`;
+export const labelledByAttribute = 'aria-labelledby';
 const generatedNotice = 'Some generated files are not rendered by default';
 /** The docs link in GitHub's "Load Diff" placeholder for a generated file. */
 export const generatedNoticeLinkSelector =
@@ -35,7 +36,7 @@ type SupportedSnapshot = {
   regions: HTMLElement[];
   panels: Map<string, HTMLElement>;
   filterablePaths: Set<string>;
-  viewedControl: (path: string) => HTMLButtonElement | null;
+  viewedControl: (path: string, watchPanel?: (selector: string) => void) => HTMLButtonElement | null;
   nativeViewedPath: (event: MouseEvent) => string | undefined;
 };
 
@@ -113,7 +114,7 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
     });
   }
 
-  function viewedControl(path: string): HTMLButtonElement | null {
+  function viewedControl(path: string, watchPanel?: (selector: string) => void): HTMLButtonElement | null {
     if (!entries.has(path)) return null;
     const item = root.getElementById(path);
     const row = item?.matches(treeRowSelector) && item.closest(fileTreeSelector) ? item : null;
@@ -123,8 +124,10 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
         .find((link) => link.closest(fileTreeItemSelector) === row)?.getAttribute('href'))
       : entries.get(path)?.anchor;
     if (!anchor) return null;
+    const id = `#${CSS.escape(anchor)}`;
+    watchPanel?.(`${diffRegionSelector}${id}`);
     const matches = root.querySelectorAll<HTMLElement>(
-      `${loadedDiffRegionSelector}#${CSS.escape(anchor)}`,
+      `${loadedDiffRegionSelector}${id}`,
     );
     const region = matches.length === 1 ? matches[0] : null;
     return region ? viewedButtonOf(region)?.button ?? null : null;
@@ -198,25 +201,24 @@ function ownersOf(region: HTMLElement): string[] {
   return [...new Set(tooltip?.match(/@[\w-]+(?:\/[\w-]+)?/g) ?? [])];
 }
 
-export function viewedControlState(
-  button: HTMLButtonElement,
-): boolean | null {
-  const name = controlName(button);
+export function viewedControlState(button: HTMLButtonElement): boolean | null {
+  const name = button.getAttribute('aria-label') || controlLabelIds(button)
+    .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
+    .join(' ').trim();
   const pressed = button.getAttribute('aria-pressed');
   if (name === 'Viewed' && pressed === 'true') return true;
   if (name === 'Not Viewed' && pressed === 'false') return false;
   return null;
 }
 
-function controlName(button: HTMLButtonElement): string | null {
-  return (
-    button.getAttribute('aria-label') ||
-    button
-      .getAttribute('aria-labelledby')
-      ?.split(/\s+/)
-      .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
-      .join(' ')
-      .trim() ||
-    null
+export function controlLabelIds(button: HTMLButtonElement): string[] {
+  return button.getAttribute(labelledByAttribute)?.split(/\s+/).filter(Boolean) ?? [];
+}
+
+export function changedElementsMatch(record: MutationRecord, selector: string): boolean {
+  if (record.type !== 'childList') return false;
+  return [...record.addedNodes, ...record.removedNodes].some(
+    (node) => node instanceof Element &&
+      (node.matches(selector) || node.querySelector(selector) != null),
   );
 }
