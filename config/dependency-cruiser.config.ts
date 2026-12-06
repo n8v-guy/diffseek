@@ -1,4 +1,10 @@
-{
+import { TEST_SUFFIXES } from './project.config.ts';
+
+const testPath = `(?:${[...TEST_SUFFIXES, '.fixture.ts', '.support.ts']
+  .map((suffix) => RegExp.escape(suffix))
+  .join('|')})$`;
+
+export default {
   "extends": "dependency-cruiser/configs/recommended-strict",
   "forbidden": [
     {
@@ -9,10 +15,10 @@
       "name": "not-to-test",
       "severity": "error",
       "from": {
-        "pathNot": "\\.(spec|test|unit|fixture|support)\\.ts$|\\.e2e\\.playwright\\.ts$"
+        "pathNot": testPath
       },
       "to": {
-        "path": "\\.(spec|test|unit|fixture|support)\\.ts$|\\.e2e\\.playwright\\.ts$"
+        "path": testPath
       }
     },
     {
@@ -54,4 +60,4 @@
     "tsConfig": { "fileName": "tsconfig.json" },
     "tsPreCompilationDeps": true
   }
-}
+};

@@ -62,7 +62,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm release:zip
+      - run: pnpm exec wxt zip --config config/wxt.config.ts
 
       - run: pnpm zip:firefox
 

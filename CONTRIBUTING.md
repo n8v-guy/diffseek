@@ -13,11 +13,12 @@ adapters and modules, and adapters use modules.
 - Adapters integrate with GitHub's page and network, and with browser storage.
 - The app layer composes them into workflows scoped to one pull request.
 
-The type checker enforces the direction: modules cannot depend on adapters or
-the app layer, and adapters cannot depend on the app layer. Code crosses layers
-only through each module's public entry point. Tests stay beside the code they
-protect; browser end-to-end tests may orchestrate a flow without a matching
-product module. Shared tool configuration lives in one place.
+Dependency Cruiser enforces layer direction and public entry points.
+In CI and before a push, `pnpm typecheck` runs the project-reference declaration
+build, which isolates browser types in modules and adapters, then the whole-tree
+strict no-emit check previously run by `lint:tsc-strict`. Tests stay beside the
+code they protect. Browser end-to-end tests may orchestrate a flow without a
+matching product module. Shared tool configuration lives in one place.
 
 ## Dev setup, build, and test
 
@@ -110,10 +111,11 @@ shortly after, so tests open the menu only once the interactive one is there.
 
 CI runs on pushes and pull requests, including forks. After CI passes on a
 push to main, live end-to-end runs and starts a release if that commit has no
-release tag. The `v*` tag namespace is reserved for releases.
+matching `v*` tag. The `v*` tag namespace is reserved for releases.
 The release builds the store packages and publishes a versioned GitHub release
-with a changelog. Its version comes from the commit count. Live end-to-end can
-also be started by hand on any branch whose head passed push CI. Pull requests
+with a changelog. If that release is already published, it leaves it in place.
+Its version comes from the commit count. Live end-to-end can also be started
+by hand on any branch whose head passed push CI. Pull requests
 from this repository run it too, once their pull request CI passes; fork and
 Dependabot pull requests have no secrets and skip it. Runs share the signed-in
 session, so they queue one at a time. Only main continues to a release. Live
