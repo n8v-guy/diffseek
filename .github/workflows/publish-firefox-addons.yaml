@@ -20,17 +20,15 @@ permissions:
   actions: read
 
 jobs:
-  verify:
-    uses: ./.github/workflows/verify-store-publish.yaml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
-
   publish:
-    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: ./.github/actions/verify-store-publish # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 

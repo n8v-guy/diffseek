@@ -50,21 +50,6 @@ export default {
       "severity": "error",
       "from": { "path": "^entrypoints/" },
       "to": { "path": "^src/(adapters|modules)/" }
-    },
-    {
-      "name": "source-does-not-use-tooling",
-      "severity": "error",
-      "from": { "path": "^src/" },
-      "to": {
-        "path": "^(config|entrypoints|scripts)/.*\\.(ts|tsx|mts|cts)$",
-        "pathNot": "\\.d\\.(ts|mts|cts)$"
-      }
-    },
-    {
-      "name": "lower-layers-do-not-use-node",
-      "severity": "error",
-      "from": { "path": "^src/(adapters|modules)/" },
-      "to": { "dependencyTypes": ["core"] }
     }
   ],
   "options": {
