@@ -26,6 +26,8 @@ export function diffRegionElements(root: ParentNode): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(loadedDiffRegionSelector)];
 }
 
+type WatchPanels = (selector: string, panels: HTMLElement[], row: HTMLElement | null) => void;
+
 type SupportedSnapshot = {
   supported: true;
   files: FileRecord[];
@@ -36,7 +38,7 @@ type SupportedSnapshot = {
   regions: HTMLElement[];
   panels: Map<string, HTMLElement>;
   filterablePaths: Set<string>;
-  viewedControl: (path: string, watchPanel?: (selector: string) => void) => HTMLButtonElement | null;
+  viewedControl: (path: string, watch?: WatchPanels) => HTMLButtonElement | null;
   nativeViewedPath: (event: MouseEvent) => string | undefined;
 };
 
@@ -114,23 +116,20 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
     });
   }
 
-  function viewedControl(path: string, watchPanel?: (selector: string) => void): HTMLButtonElement | null {
-    if (!entries.has(path)) return null;
+  function viewedControl(path: string, watch?: WatchPanels): HTMLButtonElement | null {
+    const entry = entries.get(path);
+    if (!entry) return null;
     const item = root.getElementById(path);
     const row = item?.matches(treeRowSelector) && item.closest(fileTreeSelector) ? item : null;
-    if (row && !changeStatusOf(row)) return null;
     const anchor = row
-      ? anchorOf([...row.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)]
+      ? changeStatusOf(row) && anchorOf([...row.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)]
         .find((link) => link.closest(fileTreeItemSelector) === row)?.getAttribute('href'))
-      : entries.get(path)?.anchor;
-    if (!anchor) return null;
-    const id = `#${CSS.escape(anchor)}`;
-    watchPanel?.(`${diffRegionSelector}${id}`);
-    const matches = root.querySelectorAll<HTMLElement>(
-      `${loadedDiffRegionSelector}${id}`,
-    );
-    const region = matches.length === 1 ? matches[0] : null;
-    return region ? viewedButtonOf(region)?.button ?? null : null;
+      : entry.anchor;
+    const selector = `${diffRegionSelector}[id="${CSS.escape(anchor ?? '')}"]`;
+    const candidates = anchor ? [...root.querySelectorAll<HTMLElement>(selector)] : [];
+    watch?.(selector, candidates, row);
+    const [region, duplicate] = candidates.filter((panel) => !panel.matches(loadingLabelSelector));
+    return region && !duplicate ? viewedButtonOf(region)?.button ?? null : null;
   }
 
   return {

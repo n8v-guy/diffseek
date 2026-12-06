@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyFacetExclusions, planView } from '@diffseek/review';
 
 import fixture from './fixtures/github-pr.html?raw';
-import { scanPage } from './page-adapter';
+import { diffHeaderSelector, scanPage } from './page-adapter';
 import {
   markViewed,
   mountViewedActions as mount,
@@ -39,7 +39,9 @@ describe('viewed actions', () => {
       button.setAttribute('aria-label', 'Viewed');
     });
 
+    using queries = vi.spyOn(document, 'querySelectorAll');
     await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(true);
+    expect(queries).toHaveBeenCalledTimes(2);
     expect(document.querySelector('#diff-app button[aria-label="Viewed"]')).toBe(button);
   });
 
@@ -71,51 +73,30 @@ describe('viewed actions', () => {
     await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(false);
 
     panel.removeAttribute('aria-label');
-    panel.after(panel.cloneNode(true));
+    const clone = panel.cloneNode(true);
+    clone.addEventListener('click', clicks);
+    panel.after(clone);
     await expect(markViewed(snapshot, 'src/app.ts', true)).resolves.toBe(false);
     expect(clicks).not.toHaveBeenCalled();
   });
 
-  it('confirms state on the viewed control GitHub replaces after the click', async () => {
+  it.each(['button', diffHeaderSelector])('confirms viewed state after GitHub replaces %s', async (selector) => {
     const snapshot = scanPage(document);
     if (!snapshot.supported) throw new Error(snapshot.reason);
     const button = snapshot.viewedControl('src/app.ts');
-    button?.addEventListener('click', () => {
-      const replacement = button.cloneNode(true) as HTMLButtonElement;
-      replacement.setAttribute('aria-pressed', 'true');
-      replacement.setAttribute('aria-label', 'Viewed');
-      button.replaceWith(replacement);
+    const replaced = button?.closest(selector);
+    if (!button || !replaced) throw new Error('Missing fixture control');
+    button.addEventListener('click', () => {
+      const next = replaced.cloneNode(true) as Element;
+      const control = next.matches('button') ? next : next.querySelector('button[aria-label="Not Viewed"]');
+      control?.setAttribute('aria-pressed', 'true');
+      control?.setAttribute('aria-label', 'Viewed');
+      replaced.replaceWith(next);
     });
 
-    const result = await markViewed(snapshot, 'src/app.ts', true, {
+    await expect(markViewed(snapshot, 'src/app.ts', true, {
       timeoutMs: 20,
-    });
-
-    expect(result).toBe(true);
-  });
-
-  it('confirms state when GitHub replaces the header wrapper after the click', async () => {
-    const snapshot = scanPage(document);
-    if (!snapshot.supported) throw new Error(snapshot.reason);
-    const button = snapshot.viewedControl('src/app.ts');
-    button?.addEventListener('click', () => {
-      const wrapper = button.closest('[data-diff-header-wrapper="true"]');
-      const region = button.closest('[role="region"]');
-      if (!wrapper || !region) throw new Error('Missing wrapper');
-      const next = wrapper.cloneNode(true) as HTMLElement;
-      const nextButton = next.querySelector<HTMLButtonElement>(
-        'button[aria-label="Not Viewed"], button[aria-label="Viewed"]',
-      );
-      nextButton?.setAttribute('aria-pressed', 'true');
-      nextButton?.setAttribute('aria-label', 'Viewed');
-      wrapper.replaceWith(next);
-    });
-
-    const result = await markViewed(snapshot, 'src/app.ts', true, {
-      timeoutMs: 20,
-    });
-
-    expect(result).toBe(true);
+    })).resolves.toBe(true);
   });
 
   it('confirms a replacement once its external aria-labelledby text changes', async () => {
@@ -148,31 +129,40 @@ describe('viewed actions', () => {
     expect(await result).toBe(true);
   });
 
-  it('confirms state on a new panel after the clicked panel detaches', async () => {
-    const snapshot = scanPage(document);
-    if (!snapshot.supported) throw new Error(snapshot.reason);
-    const path = 'src/app.ts';
-    const panel = document.getElementById('diff-app');
-    const button = snapshot.viewedControl(path);
-    if (!panel || !button) throw new Error('Missing fixture control');
-    const next = panel.cloneNode(true) as HTMLElement;
-    const live = next.querySelector('button[aria-label="Not Viewed"]');
-    if (!live) throw new Error('Missing replacement control');
-    button.addEventListener('click', () => {
-      const host = panel.parentElement;
-      panel.remove();
-      queueMicrotask(() => {
-        live.setAttribute('aria-label', 'Viewed');
-        live.setAttribute('aria-pressed', 'true');
-        host?.append(next);
-      });
-    });
+  it.each(['diff-app', 'diff-app-replacement'])(
+    'confirms state on panel %s after the clicked panel detaches', async (anchor) => {
+      const snapshot = scanPage(document);
+      if (!snapshot.supported) throw new Error(snapshot.reason);
+      const path = 'src/app.ts';
+      const panel = document.getElementById('diff-app');
+      const button = snapshot.viewedControl(path);
+      const host = panel?.parentElement;
+      const link = document.getElementById(path)?.querySelector('a');
+      if (!panel || !host || !button || !link) throw new Error('Missing fixture control');
+      const next = panel.cloneNode(true) as HTMLElement;
+      const live = next.querySelector('button[aria-label="Not Viewed"]');
+      if (!live) throw new Error('Missing replacement control');
+      let changed = Promise.withResolvers<undefined>();
+      const observer = new MutationObserver(() => changed.resolve(undefined));
+      observer.observe(host, { childList: true });
+      observer.observe(link, { attributeFilter: ['href'] });
+      button.addEventListener('click', () => panel.remove());
 
-    const result = await markViewed(snapshot, path, true, { timeoutMs: 30 });
+      const result = markViewed(snapshot, path, true, { timeoutMs: 100 });
+      await changed.promise;
+      changed = Promise.withResolvers<undefined>();
+      link.setAttribute('href', `#${anchor}`);
+      await changed.promise;
+      observer.disconnect();
+      next.id = anchor;
+      live.setAttribute('aria-label', 'Viewed');
+      live.setAttribute('aria-pressed', 'true');
+      host.append(next);
 
-    expect(document.querySelector('#diff-app button[aria-label="Viewed"]')).toBe(live);
-    expect(result).toBe(true);
-  });
+      expect(snapshot.viewedControl(path)).toBe(live);
+      expect(await result).toBe(true);
+    },
+  );
 
   it('overlays every file and folder icon with deterministic viewed actions', () => {
     document.querySelector('[role="tree"]')?.insertAdjacentHTML(

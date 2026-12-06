@@ -11,7 +11,6 @@ import {
   changedElementsMatch,
   controlLabelIds,
   diffHeaderSelector,
-  diffRegionSelector,
   fileTreeItemSelector,
   headerButtonSelector,
   labelledByAttribute,
@@ -162,14 +161,8 @@ export async function markViewed(
   viewed: boolean,
   { signal, timeoutMs = ignoredClickGuardMs }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<boolean> {
-  let panel = diffRegionSelector;
-  const resolveButton = () => snapshot.viewedControl(path, (selector) => { panel = selector; });
-  const button = resolveButton();
-  if (!button || signal?.aborted) return false;
-  if (viewedControlState(button) === viewed) return true;
-
   return new Promise((resolve) => {
-    const root = button.ownerDocument;
+    const root = snapshot.tree.ownerDocument;
     const finish = (confirmed: boolean) => {
       observer.disconnect();
       clearTimeout(timeout);
@@ -177,6 +170,7 @@ export async function markViewed(
       resolve(confirmed);
     };
     const row = `${fileTreeItemSelector}#${CSS.escape(path)}`;
+    let panel: string;
     let replacements: string;
     let watchedContent: string;
     const observer = new MutationObserver((records) => {
@@ -187,20 +181,22 @@ export async function markViewed(
           (record.target.closest(panel) != null && changedElementsMatch(record, diffHeaderSelector))
         )),
       )) return;
-      const current = resolveButton();
+      const current = snapshot.viewedControl(path, watch);
       if (current && viewedControlState(current) === viewed) finish(true);
-      else watch();
     });
 
-    function watch(): void {
+    function watch(selector: string, panels: HTMLElement[], item: HTMLElement | null): void {
+      panel = selector;
       observer.disconnect();
       observer.observe(root, { subtree: true, childList: true });
-      const buttons = root.querySelectorAll<HTMLButtonElement>(`${panel} ${headerButtonSelector}`);
-      const ids = new Set([...buttons].flatMap(controlLabelIds));
+      if (item) observer.observe(item, { subtree: true, attributeFilter: ['href'] });
+      const ids = new Set(panels.flatMap((region) =>
+        [...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector)].flatMap(controlLabelIds),
+      ));
       const labels = [...ids].map((id) => `#${CSS.escape(id)}`);
       replacements = [panel, row, ...labels].join(',');
-      watchedContent = [`${panel} ${diffHeaderSelector}`, ...labels].join(',');
-      root.querySelectorAll(panel).forEach((region) => observer.observe(region, {
+      watchedContent = [row, `${panel} ${diffHeaderSelector}`, ...labels].join(',');
+      panels.forEach((region) => observer.observe(region, {
         subtree: true,
         attributeFilter: [ariaLabelAttribute, ariaPressedAttribute, labelledByAttribute, 'id'],
       }));
@@ -213,7 +209,9 @@ export async function markViewed(
     const timeout = setTimeout(() => finish(false), timeoutMs);
     const abort = () => finish(false);
     signal?.addEventListener('abort', abort, { once: true });
-    watch();
-    button.click();
+    const button = snapshot.viewedControl(path, watch);
+    if (!button || signal?.aborted) finish(false);
+    else if (viewedControlState(button) === viewed) finish(true);
+    else button.click();
   });
 }
