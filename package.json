@@ -34,7 +34,7 @@
     "test:ci": "vitest run --config config/vitest.config.ts",
     "test:e2e": "pnpm build --mode e2e && playwright test --config config/playwright.config.ts",
     "test:e2e:live": "pnpm build --mode e2e && DIFFSEEK_LIVE_E2E=1 playwright test --config config/playwright.config.ts src/app/review/live-perf.e2e.playwright.ts",
-    "typecheck": "tsc --noEmit --pretty false"
+    "typecheck": "tsc --build config/tsconfig.json --pretty false && tsc -p config/tsconfig.strict.json --pretty false"
   },
   "keywords": [],
   "author": "",

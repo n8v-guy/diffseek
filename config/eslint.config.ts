@@ -12,10 +12,6 @@ import { E2E_TEST_GLOB, UNIT_TEST_GLOBS } from './project.config.ts';
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 const productFiles = ['entrypoints/**/*.ts', 'src/**/*.ts'];
-const namedReexports = {
-  selector: 'ExportAllDeclaration[exported=null]',
-  message: 'Name the re-exports. A star hides the package public surface.',
-};
 const testFiles = [
   ...UNIT_TEST_GLOBS,
   E2E_TEST_GLOB,
@@ -92,7 +88,14 @@ export default defineConfig(
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
       complexity: 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
-      'no-restricted-syntax': ['error', namedReexports],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ExportAllDeclaration[exported=null]',
+          message:
+            'Name the re-exports. A star hides the package public surface.',
+        },
+      ],
       'import-x/first': 'error',
       'import-x/newline-after-import': 'error',
       'import-x/order': [
@@ -149,27 +152,6 @@ export default defineConfig(
     rules: {
       '@typescript-eslint/require-await': 'off',
       'sonarjs/no-os-command-from-path': 'off',
-    },
-  },
-  {
-    files: ['src/{adapters,modules}/**/*.ts'],
-    rules: {
-      // The shared TypeScript program also includes Node-based tooling.
-      'no-restricted-globals': ['error', {
-        checkGlobalObject: true,
-        globals: [
-          'Buffer', 'clearImmediate', 'exports', 'gc', 'global', 'module',
-          'process', 'require', 'setImmediate', '__dirname', '__filename',
-        ],
-      }],
-      'no-restricted-syntax': [
-        'error',
-        namedReexports,
-        {
-          selector: 'TSQualifiedName[left.name="NodeJS"]',
-          message: 'Use browser types in adapters and modules.',
-        },
-      ],
     },
   },
   {
