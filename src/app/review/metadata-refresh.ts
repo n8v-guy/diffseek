@@ -89,40 +89,14 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
     }
   }
 
-  function finishRead(
-    revalidate: boolean,
-    base: DefaultMetadata | undefined,
-    pull: DefaultMetadata | undefined,
-    defaultPaths: string[],
-    currentPaths: string[],
-  ): boolean {
-    const failed = !base || !pull || base.failed === true || pull.failed === true;
-    const retry = failed && !retried;
-    retried = failed;
-    if (retry) {
-      quietRequested ||= revalidate;
-      quiet.cancel();
-      return true;
-    }
-    if (!quietRequested) {
-      const due = failed || base.due === true || pull.due === true;
-      if (revalidate) quiet.noteAttempt(due);
-      else if (due) quiet.noteStale();
-      else quiet.noteFresh();
-    }
-
-    const pending = quietRequested ||
-      (!failed && currentPaths !== defaultPaths && needsRead(currentPaths));
-    if (!pending) phase = pull ? 'settled' : 'idle';
-    // Counts can settle after their first read, even while more paths are queued.
-    options.finished();
-    return pending;
-  }
-
   async function drain(): Promise<void> {
+    let revalidate = false;
+    let retry = false;
     while (paths) {
-      const revalidate = quietRequested;
-      quietRequested = false;
+      if (!retry) {
+        revalidate = quietRequested;
+        quietRequested = false;
+      }
       const defaultPaths = paths;
       const base = await readLevel(() =>
         options.refreshDefault({ ...review, paths: defaultPaths }, { revalidate }),
@@ -139,7 +113,22 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
         for (const path of pullMetadataPaths(pullPaths)) covered.add(path);
       }
 
-      if (!finishRead(revalidate, base, pull, defaultPaths, paths)) return;
+      const levels = [base, pull];
+      const failed = levels.some((level) => !level || level.failed === true);
+      retry = failed && !retried;
+      retried = failed;
+      if (retry) continue;
+
+      if (failed || levels.some((level) => level?.due === true)) quiet.noteStale();
+      else {
+        quietRequested = false;
+        quiet.cancel();
+      }
+      const pending = quietRequested || (!failed && paths !== defaultPaths && needsRead(paths));
+      if (!pending) phase = pull ? 'settled' : 'idle';
+      // Counts can settle after their first read, even while more paths are queued.
+      options.finished();
+      if (!pending) return;
     }
   }
 

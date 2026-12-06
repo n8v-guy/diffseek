@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { writeCache, type RepositoryCache } from '@diffseek/browser';
+import type { RawFileResult } from '@diffseek/github';
 
 import {
   defaultMetadataTtlMs,
+  pullMetadataTtlMs,
   refreshDefaultMetadata,
+  readPullMetadata,
   type DefaultMetadata,
 } from '../metadata/reader';
 
@@ -159,22 +162,26 @@ describe('metadata refresh', () => {
     expect(refresh.settled).toBe(true);
   });
 
-  it('continues from the cached display to the pull when the default read throws', async () => {
-    const failure = new Error('default offline');
+  it.each([
+    { failure: 'the default read fails', pull: pulled },
+    { failure: 'both reads fail', pull: undefined },
+  ])('keeps cached metadata visible when $failure', async ({ pull }) => {
+    const failure = new Error('Metadata unavailable');
     const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { refresh, refreshDefault, readPull, changed, finish } = workflow();
+    const { refresh, refreshDefault, readPull, changed, commit, finish } = workflow();
     refreshDefault.mockRejectedValue(failure);
-    readPull.mockImplementationOnce(async () => {
-      expect(refresh.current).toEqual(base.metadata);
-      return pulled;
-    }).mockResolvedValue(pulled);
+    readPull.mockImplementation(() => pull ? Promise.resolve(pull) : Promise.reject(failure));
+    const shown = [refresh.current];
+    changed.mockImplementation(() => { shown.push(refresh.current); });
 
     await finish(() => refresh.observe([attributes]));
 
     expect(reported).toHaveBeenCalledWith(failure);
+    expect(refreshDefault).toHaveBeenCalledTimes(2);
     expect(readPull).toHaveBeenCalledTimes(2);
-    expect(changed).toHaveBeenCalledOnce();
-    expect(refresh.current).toEqual(pulled.metadata);
+    expect(refresh.current).toEqual((pull ?? base).metadata);
+    expect(shown).toEqual(pull ? [base.metadata, pull.metadata] : [base.metadata]);
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it('keeps the default after a head failure and retries once before waiting for quiet', async () => {
@@ -205,14 +212,18 @@ describe('metadata refresh', () => {
     expect(refresh.settled).toBe(true);
   });
 
-  it('retries a due search failure once and waits for activity before trying again', async () => {
+  it.each(['during', 'after'])('retries a failed quiet search with native activity %s the read', async (activity) => {
     fakeBrowser.reset();
     await writeCache(review, {
       ...base.cache,
       files: { [attributes]: { blob: 'g', text: base.metadata.attributes } },
     });
-    const search = vi.fn().mockRejectedValue(new Error('Metadata search is unavailable'));
     const { refresh, clock, refreshDefault, commit, finish } = workflow();
+    const failure = new Error('Metadata search is unavailable');
+    const search = vi.fn().mockImplementationOnce(async () => {
+      if (activity === 'during') refresh.activity();
+      throw failure;
+    }).mockRejectedValue(failure);
     refreshDefault.mockImplementation((input, read) =>
       refreshDefaultMetadata(input, { ...read, search, now: () => defaultMetadataTtlMs }),
     );
@@ -223,11 +234,49 @@ describe('metadata refresh', () => {
     expect(search).toHaveBeenCalledTimes(2);
     expect(refresh.current.attributes).toBe(base.metadata.attributes);
     expect(commit).not.toHaveBeenCalled();
-    expect(clock.armed()).toBe(false);
+    expect(clock.armed()).toBe(activity === 'during');
 
-    refresh.activity();
+    if (activity === 'after') refresh.activity();
     await finish(clock.fire);
     expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops queued quiet work when a streamed path refreshes the pull head despite a rejected write', async () => {
+    fakeBrowser.reset();
+    await writeCache(review, {
+      ...base.cache,
+      overlays: {
+        [review.pull]: { oid: 'old', refreshedAt: 0, files: { [attributes]: base.metadata.attributes } },
+      },
+    });
+    const { refresh, clock, refreshDefault, readPull, commit, finish } = workflow();
+    const head = Promise.withResolvers<string>();
+    const resolveHead = vi.fn(() => head.promise);
+    const request = vi.fn(async (): Promise<RawFileResult> => ({
+      status: 'found',
+      text: pulled.metadata.attributes,
+      contentType: 'text/plain',
+      url: '',
+    }));
+    const now = () => pullMetadataTtlMs;
+    refreshDefault.mockImplementation((input, read) =>
+      refreshDefaultMetadata(input, { ...read, now, resolveHead }),
+    );
+    readPull.mockImplementation((input, defaults, read) =>
+      readPullMetadata(input, defaults, { ...read, now, resolveHead, request }),
+    );
+    commit.mockRejectedValue(new Error('Storage unavailable'));
+
+    await finish(() => refresh.observe([attributes]));
+    refresh.observe([attributes, 'web/.gitattributes']);
+    clock.fire();
+    await finish(() => head.resolve('new'));
+
+    expect(refreshDefault).toHaveBeenCalledTimes(2);
+    expect(resolveHead).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(refresh.settled).toBe(true);
   });
 
   it('applies both levels even when a cache write is rejected', async () => {
