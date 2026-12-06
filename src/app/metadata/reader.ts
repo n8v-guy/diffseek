@@ -102,7 +102,7 @@ export async function refreshDefaultMetadata(
         review,
         request,
       );
-      const cache = withPull(current, files, review.pull);
+      const cache = { ...current, files };
       return {
         metadata: displayed(files, overlayFiles(cache, review.pull)),
         cache,
@@ -127,7 +127,7 @@ function failedDefault(
 ): DefaultMetadata {
   return {
     metadata: displayed(cached?.files ?? {}, overlayFiles(cached, pull)),
-    cache: cached ?? { files: {}, refreshedAt: 0, pulls: [], overlays: {} },
+    cache: cached ?? { files: {}, refreshedAt: 0, overlays: {} },
     changed: false,
     ...(pendingHead ? { pendingHead } : {}),
     due: true,
@@ -315,18 +315,6 @@ function overlayNeedsHead(
   return revalidate && overlayDue(saved, now);
 }
 
-function withPull(
-  current: RepositoryCache,
-  files: MetadataFiles,
-  pull: number,
-): RepositoryCache {
-  return {
-    ...current,
-    files,
-    pulls: current.pulls.includes(pull) ? current.pulls : [...current.pulls, pull],
-  };
-}
-
 function listingDue(cache: RepositoryCache, now: number): boolean {
   return now - cache.refreshedAt >= defaultMetadataTtlMs;
 }
@@ -383,7 +371,6 @@ async function refreshListing(
   const listed = (files: MetadataFiles): RepositoryCache => ({
     files,
     refreshedAt: timestamp,
-    pulls: cached?.pulls ?? [],
     overlays: cached?.overlays ?? {},
   });
   // Code search sees only the default branch.

@@ -11,7 +11,6 @@ const cache: RepositoryCache = {
     'apps/.gitattributes': { blob: 'b' },
   },
   refreshedAt: 1_000,
-  pulls: [4, 7],
   overlays: {
     '7': {
       oid: 'c'.repeat(40),
@@ -27,14 +26,12 @@ describe('metadata cache', () => {
   it('round-trips default-branch files with their refresh bookkeeping', async () => {
     await writeCache(repository, cache);
     await expect(readCache(repository)).resolves.toEqual(cache);
-    expect((await fakeBrowser.storage.local.get(key))[key]).toMatchObject({
-      version: 4,
-    });
+    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({ version: 4, ...cache });
   });
 
   it('reads a version 3 entry written before overlays existed', async () => {
     const { overlays, ...legacy } = cache;
-    await fakeBrowser.storage.local.set({ [key]: { version: 3, ...legacy } });
+    await fakeBrowser.storage.local.set({ [key]: { version: 3, ...legacy, pulls: [4, 7] } });
     await expect(readCache(repository)).resolves.toEqual({ ...legacy, overlays: {} });
     expect(overlays).not.toEqual({});
   });
@@ -44,10 +41,18 @@ describe('metadata cache', () => {
     if (!stored) throw new Error('missing overlay');
     const { refreshedAt, ...overlay } = stored;
     await fakeBrowser.storage.local.set({
-      [key]: { version: 3, ...cache, overlays: { '7': overlay } },
+      [key]: { version: 3, ...cache, pulls: [4, 7], overlays: { '7': overlay } },
     });
     await expect(readCache(repository)).resolves.toEqual(cache);
     expect(refreshedAt).toBe(cache.refreshedAt);
+  });
+
+  it('reads a version 4 entry with the old pull list and drops it on write', async () => {
+    const legacy = { ...cache, pulls: [4, 7] };
+    await fakeBrowser.storage.local.set({ [key]: { version: 4, ...legacy } });
+    await expect(readCache(repository)).resolves.toEqual(cache);
+    await writeCache(repository, legacy);
+    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({ version: 4, ...cache });
   });
 
   it('ignores entries from an older version until they are replaced', async () => {
@@ -65,7 +70,6 @@ describe('metadata cache', () => {
       { ...cache, version: 3, files: { CODEOWNERS: { blob: 1 } } },
       { ...cache, version: 3, files: { CODEOWNERS: { blob: 'a', text: false } } },
       { ...cache, version: 3, refreshedAt: 'today' },
-      { ...cache, version: 3, pulls: ['4'] },
       { ...cache, version: 3, overlays: { '7': { oid: 1, files: {} } } },
       { ...cache, version: 3, overlays: { '7': { oid: 'a', files: { CODEOWNERS: 5 } } } },
       { ...cache, version: 4, overlays: { '7': { oid: 'a', files: {} } } },

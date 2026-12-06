@@ -24,28 +24,19 @@ import {
   readImmediateMetadata,
   readPullMetadata,
   refreshDefaultMetadata,
-  type DefaultMetadata,
 } from '../metadata/reader';
 
+import type { MetadataReads } from './metadata-refresh';
 import type { QuietClock } from './quiet-revalidate';
 import { ReviewSession } from './review-session';
 
-type ReviewAppOptions = {
+type ReviewAppOptions = Partial<MetadataReads> & {
   root?: Document;
   pathname?: () => string;
   search?: () => string;
   hash?: () => string;
   replace?: (url: string) => void;
   readImmediate?: (repository: RepositoryRef) => Promise<RepositoryMetadata>;
-  refreshDefault?: (
-    review: ReviewRef & { paths: string[] },
-    options?: { revalidate?: boolean },
-  ) => Promise<DefaultMetadata>;
-  readPull?: (
-    review: ReviewRef & { paths: string[] },
-    base: DefaultMetadata,
-    options?: { revalidate?: boolean },
-  ) => Promise<DefaultMetadata>;
   quietClock?: QuietClock;
   markFile?: typeof markViewed;
   readFilterDefaults?: () => Promise<FilterDefaults>;

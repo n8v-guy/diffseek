@@ -90,7 +90,7 @@ describe('cold read', () => {
         'apps/web': '*.json linguist-generated=false',
       },
     });
-    expect(result.cache).toMatchObject({ refreshedAt: 1_000, pulls: [1] });
+    expect(result.cache).toMatchObject({ refreshedAt: 1_000 });
     expect(result.cache.files['tools/.gitattributes']).toEqual({ blob: 'g3' });
     expect(result.changed).toBe(true);
   });
@@ -300,17 +300,17 @@ describe('refresh policy', () => {
     const result = await refresh(1, paths, 1_000 + defaultMetadataTtlMs, raw(), due, true);
     expect(due).toHaveBeenCalledOnce();
     expect(result.due).toBe(false);
-    expect(result.cache).toMatchObject({ refreshedAt: 1_000 + defaultMetadataTtlMs, pulls: [1] });
+    expect(result.cache).toMatchObject({ refreshedAt: 1_000 + defaultMetadataTtlMs });
   });
 
   it('does not refresh a fresh listing for a newly opened pull request', async () => {
     await commit(await refresh(1, paths, 0, raw()));
     for (const pull of [2, 3, 4, 4, 1]) {
       const search = searching();
-      await commit(await refresh(pull, paths, day, raw(), search, true));
+      const read = await refresh(pull, paths, day, raw(), search, true);
+      expect(read.changed).toBe(false);
       expect(search).not.toHaveBeenCalled();
     }
-    expect((await readCache(repository))?.pulls).toEqual([1, 2, 3, 4]);
   });
 
   it('keeps a cached listing and its refresh time when a due search fails', async () => {
@@ -724,7 +724,6 @@ describe('pull request side', () => {
     await writeCache(repository, {
       files: { '.gitattributes': { blob: 'g', text: 'src/** group=Revived' } },
       refreshedAt: 1_000,
-      pulls: [1],
       overlays: {
         '1': { oid, refreshedAt: 1_000, files: { '.gitattributes': null } },
       },
@@ -806,7 +805,6 @@ describe('pull request side', () => {
         cache: {
           files: { CODEOWNERS: { blob: 'o2' } },
           refreshedAt: 0,
-          pulls: [1],
           overlays: {},
         },
         changed: false,

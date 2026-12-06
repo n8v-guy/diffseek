@@ -4,26 +4,8 @@ import {
   browserQuiet,
   metadataQuietMs,
   quietRevalidate,
-  type QuietClock,
 } from './quiet-revalidate';
-
-function manualClock(): QuietClock & { fire: () => void; armed: () => boolean } {
-  let run: (() => void) | undefined;
-  return {
-    arm(next) {
-      run = next;
-    },
-    cancel() {
-      run = undefined;
-    },
-    fire() {
-      const current = run;
-      run = undefined;
-      current?.();
-    },
-    armed: () => run !== undefined,
-  };
-}
+import { manualClock } from './test-support/quiet-clock.support';
 
 describe('quiet metadata reread', () => {
   it('rereads a due entry once when the page goes quiet', () => {

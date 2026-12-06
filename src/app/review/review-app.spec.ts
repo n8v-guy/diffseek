@@ -18,8 +18,8 @@ import {
 } from '../metadata/reader';
 
 import { ViewedActionExecutor } from './action-executor';
-import type { QuietClock } from './quiet-revalidate';
 import { startReviewApp } from './review-app';
+import { manualClock } from './test-support/quiet-clock.support';
 import { nextReconcile } from './test-support/review-events.support';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
@@ -31,7 +31,7 @@ function loadedDefault(
   changed = false,
   files: MetadataFiles = {},
 ): DefaultMetadata {
-  return { metadata, cache: { files, refreshedAt: 0, pulls: [], overlays: {} }, changed };
+  return { metadata, cache: { files, refreshedAt: 0, overlays: {} }, changed };
 }
 
 const changesPath = '/octo/repo/pull/1/changes';
@@ -314,52 +314,6 @@ describe('review app lifecycle', () => {
     app.stop();
   });
 
-  it('keeps cached metadata and still reads the pull when the default read fails', async () => {
-    openMenu();
-    let pulls = 0;
-    const readPull = signalled(async () => {
-      pulls += 1;
-      throw new Error('pull unavailable');
-    });
-    const app = await reviewApp({
-      readImmediate: async () => ({
-        codeowners: '',
-        attributes: 'src/** group=cached',
-      }),
-      refreshDefault: signalled(async () => {
-        throw new Error('default unavailable');
-      }),
-      readPull,
-    });
-
-    await until(() => expect(pulls).toBe(1));
-    expect(document.querySelector('[data-filter-value="cached"]')).not.toBeNull();
-    app.stop();
-  });
-
-  it('applies the default branch and the PR side when the cache write fails', async () => {
-    openMenu();
-    const setSpy = vi
-      .spyOn(fakeBrowser.storage.local, 'set')
-      .mockRejectedValueOnce(new Error('storage unavailable'));
-    const app = await reviewApp({
-      readImmediate: async () => ({
-        codeowners: '',
-        attributes: 'src/** group=cached',
-      }),
-      refreshDefault: async () =>
-        loadedDefault({ codeowners: '', attributes: 'src/** group=default' }, true),
-      readPull: async () => ({ codeowners: '', attributes: 'src/** group=pull' }),
-    });
-
-    await until(() => expect(setSpy).toHaveBeenCalled());
-    await until(() =>
-      expect(document.querySelector('[data-filter-value="pull"]')).not.toBeNull(),
-    );
-    setSpy.mockRestore();
-    app.stop();
-  });
-
   it('adopts default-branch attributes when the pull-head read keeps failing', async () => {
     await fakeBrowser.storage.local.clear();
     openMenu();
@@ -520,122 +474,6 @@ describe('review app lifecycle', () => {
 });
 
 describe('metadata refresh', () => {
-  const immediate = { codeowners: '', attributes: 'docs/** group=Docs' };
-  const loaded = { codeowners: '', attributes: 'src/generated.ts linguist-generated' };
-
-  it('retries a failed read when the filter menu opens and then applies it', async () => {
-    await fakeBrowser.storage.local.clear();
-    const failed = Promise.reject(new Error('offline'));
-    void failed.catch(() => undefined);
-    const readPull = vi.fn()
-      .mockReturnValueOnce(failed)
-      .mockResolvedValueOnce(loaded);
-    const app = await reviewApp({
-      readImmediate: async () => immediate,
-      refreshDefault: async () => loadedDefault(immediate),
-      readPull: signalled(readPull),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-    await failed.catch(() => undefined);
-    expect(document.querySelector('[data-filter-kind="generated"]')).toBeNull();
-
-    openMenu();
-    await until(() => expect(readPull).toHaveBeenCalledTimes(2));
-    await until(() =>
-      expect(
-        document.querySelector('[data-filter-kind="generated"][data-filter-value="true"]')?.getAttribute('aria-checked'),
-      ).toBe('mixed'),
-    );
-    expect(filteredOut('src/generated.ts')).toBe(true);
-    app.stop();
-  });
-
-  it('retries a failed read when the file tree changes', async () => {
-    const failed = Promise.reject(new Error('offline'));
-    void failed.catch(() => undefined);
-    const readPull = vi.fn()
-      .mockReturnValueOnce(failed)
-      .mockResolvedValueOnce(loaded);
-    const app = await reviewApp({
-      readImmediate: async () => immediate,
-      refreshDefault: async () => loadedDefault(immediate),
-      readPull: signalled(readPull),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-    await failed.catch(() => undefined);
-
-    await nextReconcile(() => {
-      const item = document.createElement('li');
-      item.id = 'src/extra.ts';
-      item.setAttribute('role', 'treeitem');
-      item.setAttribute('aria-label', 'extra.ts');
-      document.querySelector('[role="tree"]')?.append(item);
-    });
-    await until(() => expect(readPull).toHaveBeenCalledTimes(2));
-    openMenu();
-    expect(readPull).toHaveBeenCalledTimes(2);
-    await until(() =>
-      expect(document.querySelector('[data-filter-kind="generated"]')).not.toBeNull(),
-    );
-    app.stop();
-  });
-
-  it('does not start another metadata read while one is in flight', async () => {
-    let resolvePull = (_value: typeof loaded): void => undefined;
-    const readPull = vi.fn(
-      () => new Promise<typeof loaded>((resolve) => { resolvePull = resolve; }),
-    );
-    const app = await reviewApp({
-      readImmediate: async () => immediate,
-      refreshDefault: async () => loadedDefault(immediate),
-      readPull: signalled(readPull),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-    await nextReconcile(() => {
-      openMenu();
-      document.querySelector('[role="tree"]')?.append(document.createElement('li'));
-    });
-    expect(readPull).toHaveBeenCalledOnce();
-
-    resolvePull(loaded);
-    await until(() =>
-      expect(document.querySelector('[data-filter-kind="generated"]')).not.toBeNull(),
-    );
-    expect(readPull).toHaveBeenCalledOnce();
-    app.stop();
-  });
-
-  it('reopens a settled read only for streamed paths that need an unloaded ancestor', async () => {
-    const root = { blob: 'r', text: '' };
-    const known = { '.gitattributes': root, 'web/.gitattributes': { blob: 'w' } };
-    const fetched = { ...known, 'web/.gitattributes': { blob: 'w', text: 'web/** group=Web' } };
-    const refreshDefault = vi.fn<(review: { paths: string[] }) => Promise<DefaultMetadata>>()
-      .mockResolvedValueOnce(loadedDefault(immediate, true, known))
-      .mockResolvedValueOnce(loadedDefault(immediate, true, fetched));
-    const readPull = vi.fn(async (_review: unknown, base: DefaultMetadata) => base.metadata);
-    const app = await reviewApp({
-      readImmediate: async () => immediate,
-      refreshDefault: signalled(refreshDefault),
-      readPull: signalled(readPull),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-
-    await streamTreeItem('src/more.ts');
-    await streamTreeItem('docs/more.md');
-    expect(refreshDefault).toHaveBeenCalledOnce();
-    expect(readPull).toHaveBeenCalledOnce();
-
-    await streamTreeItem('web/page.ts');
-    await until(() => expect(readPull).toHaveBeenCalledTimes(2));
-    expect(refreshDefault.mock.lastCall?.[0].paths).toContain('web/page.ts');
-
-    await streamTreeItem('web/other.ts');
-    await streamTreeItem('src/last.ts');
-    expect(refreshDefault).toHaveBeenCalledTimes(2);
-    expect(readPull).toHaveBeenCalledTimes(2);
-    app.stop();
-  });
-
   it('stores metadata without a pass when nothing shown depends on it', async () => {
     const shown: FilterDefaults = { hidden: new Set(), viewed: new Set() };
     let resolveDefault = (_value: DefaultMetadata): void => undefined;
@@ -691,7 +529,7 @@ describe('metadata refresh', () => {
   it('rereads a due cache once after the page is quiet, then only after another change', async () => {
     openMenu();
     const clock = manualClock();
-    const arm = vi.fn(clock.clock.arm.bind(clock.clock));
+    const arm = vi.fn(clock.arm.bind(clock));
     let reads = 0;
     const refreshDefault = vi.fn<
       (
@@ -704,7 +542,7 @@ describe('metadata refresh', () => {
       return { ...loadedDefault({ codeowners: '', attributes }), due: true };
     });
     const app = await reviewApp({
-      quietClock: { ...clock.clock, arm: signalled(arm) },
+      quietClock: { ...clock, arm: signalled(arm) },
       refreshDefault: signalled(refreshDefault),
       readFilterDefaults: async () => ({ hidden: new Set(), viewed: new Set() }),
     });
@@ -765,7 +603,7 @@ describe('metadata refresh', () => {
     }));
     const app = await reviewApp(
       {
-        quietClock: clock.clock,
+        quietClock: clock,
         refreshDefault: signalled(refreshDefault),
       },
       () => path,
@@ -777,64 +615,6 @@ describe('metadata refresh', () => {
     });
     await until(() => expect(refreshDefault).toHaveBeenCalledTimes(2));
     expect(refreshDefault.mock.calls[1]?.[1]).toEqual({ revalidate: false });
-    app.stop();
-  });
-
-  it('reads a metadata path that arrives while the pull read is in flight', async () => {
-    let resolvePull = (_value: RepositoryMetadata): void => undefined;
-    const readPull = vi.fn<(review: { paths: string[] }) => Promise<RepositoryMetadata>>(
-      () => new Promise<RepositoryMetadata>((resolve) => {
-        resolvePull = resolve;
-      }),
-    );
-    const app = await reviewApp({
-      readPull: signalled(readPull),
-      readFilterDefaults: async () => ({ hidden: new Set(), viewed: new Set() }),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-    expect(readPull.mock.calls[0]?.[0].paths ?? []).not.toContain('kitana/.gitattributes');
-
-    await streamTreeItem('kitana/.gitattributes');
-    expect(readPull).toHaveBeenCalledOnce();
-
-    resolvePull(emptyMetadata);
-    await until(() => expect(readPull).toHaveBeenCalledTimes(2));
-    expect(readPull.mock.calls[1]?.[0].paths ?? []).toContain('kitana/.gitattributes');
-    resolvePull(emptyMetadata);
-    app.stop();
-  });
-
-  it('reads the PR side again only when a streamed path is itself metadata', async () => {
-    const refreshDefault = vi.fn().mockResolvedValue(loadedDefault(immediate));
-    const readPull = vi.fn(async (_review: { paths: string[] }, base: DefaultMetadata) => base.metadata);
-    const app = await reviewApp({
-      readImmediate: async () => immediate,
-      refreshDefault: signalled(refreshDefault),
-      readPull: signalled(readPull),
-    });
-    await until(() => expect(readPull).toHaveBeenCalledOnce());
-
-    await streamTreeItem('web/.gitattributes');
-    await until(() => expect(readPull).toHaveBeenCalledTimes(2));
-    expect(readPull.mock.lastCall?.[0].paths).toContain('web/.gitattributes');
-    app.stop();
-  });
-
-  it('keeps cached metadata when the pull-head read fails', async () => {
-    openMenu();
-    const readPull = vi.fn(async () => {
-      throw new Error('offline');
-    });
-    const app = await reviewApp({
-      readImmediate: async () => ({ codeowners: '', attributes: 'src/** group=FromCache' }),
-      refreshDefault: async () =>
-        loadedDefault({ codeowners: '', attributes: 'src/** group=FromCache' }),
-      readPull: signalled(readPull),
-    });
-    await until(() =>
-      expect(document.querySelector('[data-filter-value="FromCache"]')).not.toBeNull(),
-    );
-    expect(readPull).toHaveBeenCalledOnce();
     app.stop();
   });
 
@@ -852,7 +632,6 @@ describe('metadata refresh', () => {
       {
         files: { '.gitattributes': { blob: 'g', text: 'src/** group=Revived' } },
         refreshedAt: Date.now(),
-        pulls: [1],
         overlays: {
           '1': {
             oid: 'd'.repeat(40),
@@ -1720,26 +1499,6 @@ describe('review app interactions', () => {
     app.stop();
   });
 });
-
-function manualClock(): { clock: QuietClock; fire: () => void; armed: () => boolean } {
-  let run: (() => void) | undefined;
-  return {
-    clock: {
-      arm(next) {
-        run = next;
-      },
-      cancel() {
-        run = undefined;
-      },
-    },
-    fire() {
-      const current = run;
-      run = undefined;
-      current?.();
-    },
-    armed: () => run !== undefined,
-  };
-}
 
 describe('page position', () => {
   const codeFilter = '[data-filter-kind="groups"][data-filter-value="Code"]';

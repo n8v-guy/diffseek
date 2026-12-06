@@ -204,7 +204,7 @@ describe('reconcile strategy', () => {
   const attributes = (text: string) => ({ codeowners: '', attributes: text });
   const loaded = (text: string): DefaultMetadata => ({
     metadata: attributes(text),
-    cache: { files: {}, refreshedAt: 0, pulls: [], overlays: {} },
+    cache: { files: {}, refreshedAt: 0, overlays: {} },
     changed: false,
   });
   const cachedText = 'src/** group=Code';
@@ -278,6 +278,33 @@ describe('reconcile strategy', () => {
     watch.disconnect();
     expect(added).toEqual([]);
     app.stop();
+  });
+
+  it('settles counts after the first read even while streamed metadata is pending', async ({ onTestFinished }) => {
+    const first = deferred<DefaultMetadata>();
+    const streamed = deferred<DefaultMetadata>();
+    const reading = Promise.withResolvers<undefined>();
+    const readPull = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockImplementationOnce(() => {
+        reading.resolve(undefined);
+        return streamed.promise;
+      });
+    const { app } = await startWith({ readPull });
+    onTestFinished(app.stop);
+    await nextReconcile(() => document.querySelector('[role="tree"]')?.insertAdjacentHTML(
+      'beforeend',
+      '<li id=".gitattributes" role="treeitem" aria-label=".gitattributes">' +
+        '<div class="tree-item-visual"><svg class="octicon octicon-file-added"></svg></div>' +
+        '<a href="#diff-attrs">.gitattributes</a></li>',
+    ));
+    const count = document.querySelector('.diffseek-menu-count');
+    expect(count?.textContent).toBe('…');
+
+    await nextReconcile(() => first.resolve(loaded(cachedText)));
+    await reading.promise;
+    expect(count?.textContent).toMatch(/^\d+\/\d+$/);
+    streamed.resolve(loaded(cachedText));
   });
 
   it('mounts a new filter menu without applying the page again', async () => {
@@ -380,7 +407,7 @@ function startFixtureReview() {
     readImmediate: async () => emptyMetadata,
     refreshDefault: async () => ({
       metadata: emptyMetadata,
-      cache: { files: {}, refreshedAt: 0, pulls: [], overlays: {} },
+      cache: { files: {}, refreshedAt: 0, overlays: {} },
       changed: false,
     }),
     readPull: async (_review, base) => ({ ...base, changed: false }),
