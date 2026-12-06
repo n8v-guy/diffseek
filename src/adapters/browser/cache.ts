@@ -18,7 +18,6 @@ export type { RepositoryRef };
 export type RepositoryCache = {
   files: MetadataFiles;
   refreshedAt: number;
-  pulls: number[];
   overlays: Record<
     string,
     { oid: string; refreshedAt: number; files: Record<string, string | null> }
@@ -38,7 +37,6 @@ type CacheEntry = {
   version: number;
   files: RepositoryCache['files'];
   refreshedAt: number;
-  pulls: number[];
   overlays?: Record<string, StoredOverlay>;
 };
 
@@ -53,16 +51,15 @@ export async function readCache(
   return {
     files: value.files,
     refreshedAt: value.refreshedAt,
-    pulls: value.pulls,
     overlays: migrateOverlays(value.overlays, value.refreshedAt),
   };
 }
 
 export async function writeCache(
   repository: RepositoryRef,
-  cache: RepositoryCache,
+  { files, refreshedAt, overlays }: RepositoryCache,
 ): Promise<void> {
-  const entry: CacheEntry = { version: cacheVersion, ...cache };
+  const entry: CacheEntry = { version: cacheVersion, files, refreshedAt, overlays };
   await browser.storage.local.set({ [cacheKey(repository)]: entry });
   await browser.storage.local.remove(legacyPullCacheKey);
 }
@@ -114,8 +111,6 @@ function isCacheEntry(value: unknown): value is CacheEntry {
           isOverlay(overlay, version),
         ))) &&
     typeof value.refreshedAt === 'number' &&
-    Array.isArray(value.pulls) &&
-    value.pulls.every((pull) => typeof pull === 'number') &&
     isRecord(value.files) &&
     Object.values(value.files).every(
       (file) =>

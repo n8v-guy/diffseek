@@ -80,7 +80,7 @@ const files: FileRecord[] = [
 const filters = (): FilterState => emptyFacetExclusions();
 
 const fallbackLabels: FileRecord['labels'] = [
-  { facet: 'groups', value: 'No groups' },
+  { facet: 'groups', value: 'No group' },
   { facet: 'owners', value: 'Unmapped' },
   { facet: 'languages', value: 'No extension' },
   { facet: 'generated', value: 'false' },
@@ -958,7 +958,7 @@ describe('filter menu fallback sections', () => {
       ),
     ).toEqual(['Change status']);
     expect(element.textContent).not.toContain('No owner');
-    expect(element.textContent).not.toContain('No groups');
+    expect(element.textContent).not.toContain('No group');
     expect(element.textContent).not.toContain('No extension');
   });
 
@@ -978,13 +978,13 @@ describe('filter menu fallback sections', () => {
 
     expect(
       element.querySelector(
-        '[data-filter-kind="groups"][data-filter-value="No groups"]',
+        '[data-filter-kind="groups"][data-filter-value="No group"]',
       ),
     ).not.toBeNull();
     expect(
       [
         ...element.querySelectorAll('[data-filter-kind="groups"]'),
       ].map((item) => item.getAttribute('data-filter-value')),
-    ).toEqual(['Tests', 'No groups']);
+    ).toEqual(['Tests', 'No group']);
   });
 });

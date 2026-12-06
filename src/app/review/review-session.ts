@@ -44,24 +44,10 @@ import {
   type ViewPlan,
 } from '@diffseek/review';
 
-import type { DefaultMetadata } from '../metadata/reader';
-
 import { ViewedActionExecutor } from './action-executor';
 import { countsSettling, settleCounts } from './counts-settle';
-import {
-  consumeMetadataOpportunity,
-  loadSessionMetadata,
-  metadataRefreshState,
-  metadataWatch,
-  streamedMetadataStale,
-  trackedMetadata,
-  type TrackedMetadata,
-} from './metadata-refresh';
-import {
-  sessionQuiet,
-  type QuietClock,
-  type QuietRevalidate,
-} from './quiet-revalidate';
+import { metadataRefresh, type MetadataReads } from './metadata-refresh';
+import type { QuietClock } from './quiet-revalidate';
 import {
   autoViewWork,
   cancelPanelReconcile,
@@ -78,20 +64,11 @@ const writesEvent = 'diffseek-test-writes';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
 
-export type ReviewSessionOptions = {
+export type ReviewSessionOptions = MetadataReads & {
   root: Document;
   review: ReviewRef;
   metadata: RepositoryMetadata;
   metadataCommits: MetadataCommitGuard<RepositoryCache>;
-  refreshDefault: (
-    review: ReviewRef & { paths: string[] },
-    options?: { revalidate?: boolean },
-  ) => Promise<DefaultMetadata>;
-  readPull: (
-    review: ReviewRef & { paths: string[] },
-    base: DefaultMetadata,
-    options?: { revalidate?: boolean },
-  ) => Promise<DefaultMetadata>;
   quietClock?: QuietClock;
   markFile: typeof markViewed;
   filterDefaults: FilterDefaults;
@@ -120,13 +97,9 @@ export class ReviewSession {
   private dirty = false;
   private defaultViewedInFlight = 0;
   private readonly autoViewNotice: ReturnType<typeof autoViewNotice>;
-  private readonly metadataWatch = metadataWatch();
-  private readonly metadataRefresh = metadataRefreshState();
+  private readonly metadata: ReturnType<typeof metadataRefresh>;
   private applied: ViewPlan | null = null;
   private classifyKey = '';
-  private metadata: RepositoryMetadata;
-  private readonly tracked: TrackedMetadata = trackedMetadata();
-  private readonly quiet: QuietRevalidate;
 
   private readonly options: ReviewSessionOptions;
   /** A saved review or a closed filter menu still owes one badge insert. */
@@ -136,7 +109,6 @@ export class ReviewSession {
     this.options = options;
     this.badgeDue = hasSavedFilterSelection(options.root, options.review.key);
     restoreFilterSelection(options.root, options.review.key, this.filters, options.filterDefaults.hidden);
-    this.metadata = options.metadata;
     this.metadataRevision = options.metadataCommits.begin(options.review);
     this.actionExecutor = new ViewedActionExecutor({
       current: () =>
@@ -157,7 +129,24 @@ export class ReviewSession {
     };
     options.root.addEventListener('click', this.onNativeClick, true);
     this.autoViewNotice = autoViewNotice(options.root);
-    this.quiet = sessionQuiet(options.root, options.quietClock, () => this.requestRevalidation());
+    this.metadata = metadataRefresh({
+      ...options,
+      signal: this.lifecycle.signal,
+      commit: (cache) => options.metadataCommits.commit(options.review, this.metadataRevision, cache),
+      changed: () => {
+        this.classifyKey = '';
+        if (
+          excludedFacetCount(this.filters) > 0 ||
+          options.filterDefaults.viewed.has('generated') ||
+          filterMenus(options.root).length > 0
+        ) this.schedule({ coalesce: true });
+      },
+      finished: () => {
+        const schedule = () => this.schedule({ coalesce: true });
+        if (this.metadata.settled && options.filterDefaults.viewed.has('generated')) schedule();
+        settleCounts(options.settledCounts, options.review.key, options.root, schedule);
+      },
+    });
     if (measureRedraws) options.root.dispatchEvent(new Event('diffseek-test-session'));
     this.observer = new MutationObserver((records) => {
       const mode = classifyPageMutations(records, this.snapshot?.regions);
@@ -197,7 +186,6 @@ export class ReviewSession {
   stop(): void {
     if (this.lifecycle.signal.aborted) return;
     this.lifecycle.abort();
-    this.quiet.cancel();
     this.autoViewNotice.cancel();
     this.options.metadataCommits.invalidate(this.options.review);
     this.actionExecutor.cancel();
@@ -218,10 +206,10 @@ export class ReviewSession {
     const root = this.options.root;
     const next = scanPage(root, this.catalog.files());
     const menus = filterMenus(root);
-    const firstObservation = !this.metadataWatch.ready;
-    const metadataOpportunity = consumeMetadataOpportunity(this.metadataWatch, next, menus.length > 0) || firstObservation;
+    if (next.supported) this.catalog.merge(next.files);
+    const files = this.catalog.files();
+    this.metadata.observe(files.map((file) => file.path));
     if (!next.supported) {
-      if (metadataOpportunity) this.refreshMetadata();
       this.applied = null;
       this.classifyKey = '';
       this.clearInjected(true);
@@ -234,13 +222,11 @@ export class ReviewSession {
     }
 
     const structureChanged = pageNodesChanged(this.snapshot, next);
-    this.catalog.merge(next.files);
     const catalogSnapshot = {
       ...next,
-      files: this.catalog.files().filter((file) => !next.unavailable.has(file.path)),
+      files: files.filter((file) => !next.unavailable.has(file.path)),
     };
     this.snapshot = catalogSnapshot;
-    if (this.reopenStaleMetadata() || metadataOpportunity) this.refreshMetadata();
     removeUnavailable(this.options.root);
     this.classifyIfNeeded(catalogSnapshot);
     this.presentView(catalogSnapshot, structureChanged, menus);
@@ -254,7 +240,7 @@ export class ReviewSession {
   ): void {
     const root = this.options.root;
     const { pending: defaultViewedPaths, outstanding } = autoViewWork(
-      catalogSnapshot.files, this.options.filterDefaults, this.defaultViewedAttempts, this.metadataRefresh.settled,
+      catalogSnapshot.files, this.options.filterDefaults, this.defaultViewedAttempts, this.metadata.settled,
     );
     const generatedDefaultBusy = this.defaultViewedInFlight > 0 || defaultViewedPaths.length > 0;
     if (!generatedDefaultBusy && !outstanding) this.autoViewNotice.done();
@@ -308,7 +294,7 @@ export class ReviewSession {
 
   /** Page noise during an auto-view batch is ignored; the batch ends with a pass. */
   private onPageMutation(options: PageMutation): void {
-    this.quiet.activity();
+    this.metadata.activity();
     if (!('quietOnly' in options) && this.defaultViewedInFlight === 0) this.schedule(options);
   }
 
@@ -387,76 +373,13 @@ export class ReviewSession {
     });
   }
 
-  /** The path set, not its length: a same-sized tree can still gain a metadata file. */
-  private reopenStaleMetadata(): boolean {
-    const next = streamedMetadataStale(
-      this.metadataRefresh.settled,
-      this.tracked,
-      this.catalogPaths(),
-    );
-    if (!next?.stale) return false;
-    this.metadataRefresh.settled = false;
-    return true;
-  }
-
-  private catalogPaths(): string[] {
-    return this.catalog.files().map((file) => file.path);
-  }
-
-  private requestRevalidation(): void {
-    if (this.lifecycle.signal.aborted) return;
-    this.tracked.requested = true;
-    this.metadataRefresh.settled = false;
-    this.refreshMetadata();
-  }
-
-  private refreshMetadata(): void {
-    loadSessionMetadata({
-      state: this.metadataRefresh,
-      tracked: this.tracked,
-      quiet: this.quiet,
-      paths: () => this.catalogPaths(),
-      readDefault: (revalidate) =>
-        this.options.refreshDefault(
-          { ...this.options.review, paths: this.catalogPaths() },
-          { revalidate },
-        ),
-      readPull: (base, revalidate) =>
-        this.options.readPull(
-          { ...this.options.review, paths: this.catalogPaths() },
-          base,
-          { revalidate },
-        ),
-      commit: (cache) =>
-        this.options.metadataCommits.commit(
-          this.options.review,
-          this.metadataRevision,
-          cache,
-        ),
-      aborted: () => this.lifecycle.signal.aborted,
-      autoView: this.options.filterDefaults.viewed.has('generated'),
-      current: () => this.metadata,
-      needsPass: () =>
-        excludedFacetCount(this.filters) > 0 ||
-        this.options.filterDefaults.viewed.has('generated') ||
-        filterMenus(this.options.root).length > 0,
-      schedule: () => this.schedule({ coalesce: true }),
-      store: (metadata) => {
-        this.metadata = metadata;
-        this.classifyKey = '';
-      },
-      reopen: () => this.reopenStaleMetadata(),
-      finished: () => settleCounts(this.options.settledCounts, this.options.review.key, this.options.root, () => this.schedule({ coalesce: true })),
-    });
-  }
-
   private classifyIfNeeded(snapshot: SupportedSnapshot): void {
-    const nextKey = classifyKeyFor(this.metadata, snapshot.files);
+    const nextKey = classifyKeyFor(this.metadata.current, snapshot.files);
     if (nextKey === this.classifyKey) {
       syncViewedLabels(snapshot.files);
       return;
     }
-    classifySnapshot(snapshot, this.metadata);
+    classifySnapshot(snapshot, this.metadata.current);
     this.classifyKey = nextKey;
   }
 

@@ -1,5 +1,5 @@
 import type { RepositoryCache } from '@diffseek/browser';
-import type { PageSnapshot } from '@diffseek/github';
+import type { ReviewRef } from '@diffseek/github';
 import {
   pullMetadataPaths,
   unloadedMetadataPaths,
@@ -9,321 +9,150 @@ import {
 
 import type { DefaultMetadata } from '../metadata/reader';
 
-import type { QuietRevalidate } from './quiet-revalidate';
+import { sessionQuiet, type QuietClock } from './quiet-revalidate';
 
-type MetadataRead = {
-  readPull: (base: DefaultMetadata) => Promise<DefaultMetadata>;
-  refreshDefault: () => Promise<DefaultMetadata>;
+type ReadReview = ReviewRef & { paths: string[] };
+
+export type MetadataReads = {
+  refreshDefault: (
+    review: ReadReview,
+    options?: { revalidate?: boolean; cached: RepositoryCache | undefined },
+  ) => Promise<DefaultMetadata>;
+  readPull: (
+    review: ReadReview,
+    base: DefaultMetadata,
+    options?: { revalidate?: boolean },
+  ) => Promise<DefaultMetadata>;
+};
+
+type MetadataOptions = MetadataReads & {
+  root: Document;
+  review: ReviewRef;
+  metadata: RepositoryMetadata;
+  quietClock?: QuietClock;
+  signal: AbortSignal;
   commit: (cache: RepositoryCache) => Promise<boolean>;
-  aborted: () => boolean;
-  apply: (metadata: RepositoryMetadata) => void;
-  onSettled?: () => void;
-  onFinished?: (settled: boolean) => void;
+  changed: () => void;
+  finished: () => void;
 };
 
-export type MetadataWatch = {
-  ready: boolean;
-  treeKey: string | null;
-  tree: Element | null;
-  menuOpen: boolean;
+type MetadataRefresh = {
+  readonly current: RepositoryMetadata;
+  readonly settled: boolean;
+  activity: () => void;
+  observe: (paths: string[]) => void;
 };
-
-export type MetadataRefresh = {
-  settled: boolean;
-  flight: Promise<void> | null;
-  pending: boolean;
-  /** One follow-up after a failure. Mutations do not set this. */
-  failureRetry: boolean;
-};
-
-export function metadataWatch(): MetadataWatch {
-  return { ready: false, treeKey: null, tree: null, menuOpen: false };
-}
-
-export function metadataRefreshState(): MetadataRefresh {
-  return { settled: false, flight: null, pending: false, failureRetry: false };
-}
-
-/** First observation records the baseline and does not count as a retry. */
-export function consumeMetadataOpportunity(
-  watch: MetadataWatch,
-  snapshot: PageSnapshot,
-  menuOpen: boolean,
-): boolean {
-  const treeKey = snapshot.supported ? snapshot.treeKey : null;
-  const tree = snapshot.supported ? snapshot.tree : null;
-  const changed =
-    watch.ready &&
-    (treeKey !== watch.treeKey ||
-      (tree != null && tree !== watch.tree) ||
-      (menuOpen && !watch.menuOpen));
-  watch.ready = true;
-  watch.treeKey = treeKey;
-  watch.tree = tree;
-  watch.menuOpen = menuOpen;
-  return changed;
-}
-
-export function loadReviewMetadata(
-  state: MetadataRefresh,
-  options: MetadataRead,
-): void {
-  beginMetadataRefresh(
-    state,
-    () => replaceReviewMetadata(options),
-    options.onSettled,
-    options.onFinished,
-  );
-}
 
 const emptyDefault: DefaultMetadata = {
   metadata: { codeowners: '', attributes: '' },
-  cache: { files: {}, refreshedAt: 0, pulls: [], overlays: {} },
+  cache: { files: {}, refreshedAt: 0, overlays: {} },
   changed: false,
-  due: true,
-  failed: true,
 };
 
-async function replaceReviewMetadata(options: MetadataRead): Promise<boolean> {
-  if (options.aborted()) return false;
-  let base: DefaultMetadata | undefined;
-  try {
-    base = await options.refreshDefault();
-  } catch (error) {
-    reportReadFailure(error);
-  }
-  if (options.aborted()) return false;
-  if (base) {
-    options.apply(base.metadata);
-    if (base.changed) await options.commit(base.cache).catch(() => false);
-  }
-  try {
-    const pulled = await options.readPull(base ?? emptyDefault);
-    if (options.aborted()) return false;
-    options.apply(pulled.metadata);
-    if (pulled.changed) await options.commit(pulled.cache).catch(() => false);
-    return true;
-  } catch (error) {
-    reportReadFailure(error);
-    return false;
-  }
-}
-
-/** The review keeps going; developers and tests still see the failed read. */
-function reportReadFailure(error: unknown): void {
-  console.error(error);
-}
-
-function beginMetadataRefresh(
-  state: MetadataRefresh,
-  start: () => Promise<boolean>,
-  onSettled?: () => void,
-  onFinished?: (settled: boolean) => void,
-): void {
-  if (state.settled) return;
-  if (state.flight) {
-    state.pending = true;
-    return;
-  }
-  state.pending = false;
-  const flight = start()
-    .catch(() => false)
-    .then((settled) => {
-      const ok = settled;
-      if (ok) {
-        state.settled = true;
-        onSettled?.();
-      }
-      onFinished?.(ok);
-      return ok;
-    })
-    .then((ok) => {
-      if (state.flight !== flight) return;
-      state.flight = null;
-      // Restart for a path that arrived during a successful read, or for the
-      // one failure follow-up. A mutation only records pending.
-      const retry = state.failureRetry;
-      state.failureRetry = false;
-      const restart = ok && state.pending && !state.settled;
-      state.pending = false;
-      if (restart || retry) beginMetadataRefresh(state, start, onSettled, onFinished);
-    });
-  state.flight = flight;
-}
-
-export type TrackedMetadata = {
-  requested: boolean;
-  flight: boolean;
-  defaultDue: boolean;
-  pullDue: boolean;
-  defaultFailed: boolean;
-  pullFailed: boolean;
-  /** A failed lookup ignores page changes until the quiet retry asks again. */
-  held: boolean;
-  /** The failure already had its one immediate follow-up. */
-  retried: boolean;
-  seenPaths: string;
-  readPullPaths: Set<string>;
-  files: MetadataFiles;
-};
-
-export function trackedMetadata(): TrackedMetadata {
-  return {
-    requested: false,
-    flight: false,
-    defaultDue: false,
-    pullDue: false,
-    defaultFailed: false,
-    pullFailed: false,
-    held: false,
-    retried: false,
-    seenPaths: '',
-    readPullPaths: new Set(),
-    files: {},
-  };
-}
-
-function pathKey(paths: readonly string[]): string {
-  return [...paths]
-    .sort((left, right) => left.localeCompare(right))
-    .join('\n');
-}
-
-/** Null when this tree was already considered. `stale` reopens the read. */
-export function streamedMetadataStale(
-  settled: boolean,
-  state: TrackedMetadata,
-  paths: readonly string[],
-): { stale: boolean } | null {
-  const key = pathKey(paths);
-  if (!settled || key === state.seenPaths) return null;
-  const pullPaths = pullMetadataPaths(paths);
-  const stale =
-    unloadedMetadataPaths(state.files, paths).length > 0 ||
-    pullPaths.some((path) => !state.readPullPaths.has(path));
-  if (!stale) state.seenPaths = key;
-  return { stale };
-}
-
-async function readTrackedDefault(
-  state: TrackedMetadata,
-  read: (revalidate: boolean) => Promise<DefaultMetadata>,
-): Promise<DefaultMetadata> {
-  const revalidate = state.requested;
-  state.requested = false;
-  state.flight = revalidate;
-  try {
-    const result = await read(revalidate);
-    state.files = result.cache.files;
-    state.defaultDue = result.due === true;
-    state.defaultFailed = result.failed === true;
-    return result;
-  } catch (error) {
-    state.defaultDue = true;
-    state.defaultFailed = true;
-    throw error;
-  }
-}
-
-async function readTrackedPull(
-  state: TrackedMetadata,
-  paths: readonly string[],
-  read: () => Promise<DefaultMetadata>,
-): Promise<DefaultMetadata> {
-  try {
-    const result = await read();
-    for (const path of pullMetadataPaths(paths)) state.readPullPaths.add(path);
-    state.seenPaths = pathKey(paths);
-    state.pullDue = result.due === true;
-    state.pullFailed = result.failed === true;
-    return result;
-  } catch (error) {
-    state.pullDue = true;
-    state.pullFailed = true;
-    throw error;
-  }
-}
-
-type SessionMetadataLoad = {
-  state: MetadataRefresh;
-  tracked: TrackedMetadata;
-  quiet: QuietRevalidate;
-  paths: () => string[];
-  readDefault: (revalidate: boolean) => Promise<DefaultMetadata>;
-  readPull: (base: DefaultMetadata, revalidate: boolean) => Promise<DefaultMetadata>;
-  commit: (cache: RepositoryCache) => Promise<boolean>;
-  aborted: () => boolean;
-  autoView: boolean;
-  current: () => RepositoryMetadata;
-  needsPass: () => boolean;
-  schedule: () => void;
-  store: (metadata: RepositoryMetadata) => void;
-  /** A tree that arrived during this read still needs metadata. Clears settled. */
-  reopen: () => boolean;
-  /** A read finished without an immediate retry, whether or not it succeeded. */
-  finished?: () => void;
-};
-
-export function loadSessionMetadata(load: SessionMetadataLoad): void {
-  if (load.tracked.held && !load.tracked.requested) return;
-  load.tracked.held = false;
-  loadReviewMetadata(load.state, {
-    refreshDefault: () => readTrackedDefault(load.tracked, load.readDefault),
-    readPull: (base) =>
-      readTrackedPull(load.tracked, load.paths(), () =>
-        load.readPull(base, load.tracked.flight),
-      ),
-    commit: load.commit,
-    aborted: load.aborted,
-    onSettled: () => {
-      if (load.autoView) load.schedule();
-    },
-    onFinished: () => {
-      if (load.aborted()) return;
-      if (finishTrackedRead(load.tracked, load.quiet)) {
-        load.state.failureRetry = true;
-        load.state.settled = false;
-        return;
-      }
-      if (load.reopen()) load.state.pending = true;
-      load.finished?.();
-    },
-    apply: (metadata) => {
-      if (JSON.stringify(load.current()) === JSON.stringify(metadata)) return;
-      load.store(metadata);
-      if (load.needsPass()) load.schedule();
-    },
+export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
+  const { signal, review } = options;
+  const aborted = () => signal.aborted;
+  let metadata = options.metadata;
+  let paths: string[] | undefined;
+  let files: MetadataFiles = {};
+  const covered = new Set<string>();
+  let phase: 'idle' | 'reading' | 'settled' = 'idle';
+  let quietRequested = false;
+  // After the retry fails, only quiet can restart the read.
+  let retried = false;
+  const quiet = sessionQuiet(options.root, options.quietClock, () => {
+    quietRequested = true;
+    start();
   });
-}
+  signal.addEventListener('abort', () => quiet.cancel(), { once: true });
 
-/** A failed reread stays due until the page changes. A pending reread is left to restart. */
-function finishTrackedRead(
-  state: TrackedMetadata,
-  quiet: QuietRevalidate,
-): boolean {
-  const revalidated = state.flight;
-  state.flight = false;
-  const failed = state.defaultFailed || state.pullFailed;
-  state.defaultFailed = false;
-  state.pullFailed = false;
-  if (failed) {
-    if (!state.retried) {
-      state.retried = true;
-      state.held = false;
-      if (revalidated) state.requested = true;
-      quiet.cancel();
-      return true;
-    }
-    state.held = true;
-    if (revalidated) quiet.noteAttempt(true);
-    else quiet.noteStale();
-    return false;
+  function needsRead(next: string[]): boolean {
+    return unloadedMetadataPaths(files, next).length > 0 ||
+      pullMetadataPaths(next).some((path) => !covered.has(path));
   }
-  state.retried = false;
-  const due = state.defaultDue || state.pullDue;
-  if (revalidated) quiet.noteAttempt(due);
-  else if (state.requested) return false;
-  else if (due) quiet.noteStale();
-  else quiet.noteFresh();
-  return false;
+
+  async function readLevel(
+    read: () => Promise<DefaultMetadata>,
+  ): Promise<DefaultMetadata | undefined> {
+    try {
+      const result = await read();
+      if (aborted()) return undefined;
+      if (JSON.stringify(metadata) !== JSON.stringify(result.metadata)) {
+        metadata = result.metadata;
+        options.changed();
+      }
+      if (result.changed) await options.commit(result.cache).catch(() => false);
+      return result;
+    } catch (error) {
+      console.error(error);
+      return undefined;
+    }
+  }
+
+  async function drain(): Promise<void> {
+    let revalidate = false;
+    let retry = false;
+    let cached: RepositoryCache | undefined;
+    while (paths) {
+      if (!retry) {
+        revalidate = quietRequested;
+        quietRequested = false;
+      }
+      const defaultPaths = paths;
+      const base = await readLevel(() =>
+        options.refreshDefault({ ...review, paths: defaultPaths }, { revalidate, cached }),
+      );
+      if (aborted()) return;
+      if (base) files = base.cache.files;
+
+      const pullPaths = paths;
+      const pull = await readLevel(() =>
+        options.readPull({ ...review, paths: pullPaths }, base ?? emptyDefault, { revalidate }),
+      );
+      if (aborted()) return;
+      if (pull) {
+        for (const path of pullMetadataPaths(pullPaths)) covered.add(path);
+      }
+
+      const levels = [base, pull];
+      const failed = levels.some((level) => !level || level.failed === true);
+      retry = failed && !retried;
+      retried = failed;
+      if (retry) continue;
+
+      if (failed || levels.some((level) => level?.due === true)) quiet.noteStale();
+      else {
+        quietRequested = false;
+        quiet.cancel();
+      }
+      const pending = quietRequested || (!failed && paths !== defaultPaths && needsRead(paths));
+      if (!pending) phase = pull ? 'settled' : 'idle';
+      // Counts can settle after their first read, even while more paths are queued.
+      options.finished();
+      if (!pending) return;
+      if (!failed) cached = pull?.cache;
+    }
+  }
+
+  function start(): void {
+    if (phase === 'reading' || aborted()) return;
+    phase = 'reading';
+    void drain();
+  }
+
+  return {
+    get current() { return metadata; },
+    get settled() { return phase === 'settled'; },
+    activity() {
+      quietRequested = false;
+      quiet.activity();
+    },
+    observe(next: string[]) {
+      const previous = paths;
+      if (previous && next.length === previous.length &&
+        next.every((path, index) => path === previous[index])) return;
+      paths = next;
+      if (phase !== 'reading' && !retried && (!previous || needsRead(next))) start();
+    },
+  };
 }

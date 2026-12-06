@@ -71,7 +71,7 @@ describe('filter facets', () => {
         { facet: 'owners', value: '@zeta' },
         { facet: 'owners', value: '@Alpha' },
         { facet: 'owners', value: '@beta' },
-        { facet: 'groups', value: 'No groups' },
+        { facet: 'groups', value: 'No group' },
         { facet: 'groups', value: 'Tests' },
         { facet: 'groups', value: 'Code' },
     ];
@@ -93,7 +93,7 @@ describe('filter facets', () => {
     expect(facetChoices('groups', groups('groups', choices), selected.get('groups'))).toEqual([
       'Code',
       'Tests',
-      'No groups',
+      'No group',
     ]);
   });
 });

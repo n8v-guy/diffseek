@@ -21,15 +21,10 @@ export function browserQuiet(view: Window, delayMs: number): QuietClock {
   };
 }
 
-export type QuietRevalidate = {
+type QuietRevalidate = {
   /** A native page change. Resets the quiet wait, and may arm another attempt. */
   activity(): void;
-  /** Cached metadata was served past its TTL. */
   noteStale(): void;
-  /** The cached metadata is fresh. */
-  noteFresh(): void;
-  /** A reread finished. A failure stays due until the page changes again. */
-  noteAttempt(stillDue: boolean): void;
   cancel(): void;
 };
 
@@ -42,44 +37,17 @@ export function quietRevalidate(
   onQuiet: () => void,
 ): QuietRevalidate {
   let due = false;
-  let held = false;
-  let armed = false;
-  const arm = (): void => {
-    armed = true;
-    clock.arm(() => {
-      armed = false;
-      held = true;
-      if (!due) return;
-      onQuiet();
-    });
-  };
   return {
     activity() {
-      if (!due) return;
-      held = false;
-      arm();
+      if (due) clock.arm(onQuiet);
     },
     noteStale() {
+      if (due) return;
       due = true;
-      if (held || armed) return;
-      arm();
-    },
-    noteFresh() {
-      due = false;
-      held = false;
-      armed = false;
-      clock.cancel();
-    },
-    noteAttempt(stillDue) {
-      due = stillDue;
-      held = true;
-      armed = false;
-      clock.cancel();
+      clock.arm(onQuiet);
     },
     cancel() {
       due = false;
-      held = false;
-      armed = false;
       clock.cancel();
     },
   };

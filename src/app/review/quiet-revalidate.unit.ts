@@ -4,26 +4,8 @@ import {
   browserQuiet,
   metadataQuietMs,
   quietRevalidate,
-  type QuietClock,
 } from './quiet-revalidate';
-
-function manualClock(): QuietClock & { fire: () => void; armed: () => boolean } {
-  let run: (() => void) | undefined;
-  return {
-    arm(next) {
-      run = next;
-    },
-    cancel() {
-      run = undefined;
-    },
-    fire() {
-      const current = run;
-      run = undefined;
-      current?.();
-    },
-    armed: () => run !== undefined,
-  };
-}
+import { manualClock } from './test-support/quiet-clock.support';
 
 describe('quiet metadata reread', () => {
   it('rereads a due entry once when the page goes quiet', () => {
@@ -51,29 +33,22 @@ describe('quiet metadata reread', () => {
     clock.fire();
     expect(onQuiet).toHaveBeenCalledOnce();
 
-    quiet.noteAttempt(true);
+    quiet.noteStale();
     expect(clock.armed()).toBe(false);
-    clock.fire();
-    expect(onQuiet).toHaveBeenCalledOnce();
 
     quiet.activity();
     clock.fire();
     expect(onQuiet).toHaveBeenCalledTimes(2);
   });
 
-  it('drops the wait when the entry is fresh or the session stops', () => {
+  it('drops the wait and stops arming after cancellation', () => {
     const clock = manualClock();
     const quiet = quietRevalidate(clock, vi.fn());
     quiet.noteStale();
-    quiet.noteFresh();
+    quiet.cancel();
     expect(clock.armed()).toBe(false);
     quiet.activity();
     expect(clock.armed()).toBe(false);
-
-    quiet.noteStale();
-    quiet.cancel();
-    expect(clock.armed()).toBe(false);
-    clock.fire();
   });
 
   it('arms the browser timer for the quiet period and replaces it', () => {
