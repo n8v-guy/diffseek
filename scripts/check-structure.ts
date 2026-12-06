@@ -5,6 +5,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import {
+  E2E_TEST_SUFFIX,
   TEST_SUFFIXES,
   TYPESCRIPT_SOURCE_ROOTS,
 } from '../config/project.config.ts';
@@ -74,7 +75,7 @@ function findNamesakeViolation(
     filePath.endsWith(candidate),
   );
   // Playwright e2e may be orchestration-only without a product namesake.
-  if (!suffix || suffix === '.e2e.playwright.ts') return null;
+  if (!suffix || suffix === E2E_TEST_SUFFIX) return null;
   const source = `${filePath.slice(0, -suffix.length)}.ts`;
   return knownPaths.has(source)
     ? null

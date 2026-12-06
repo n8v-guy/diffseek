@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { WxtVitest } from 'wxt/testing/vitest-plugin';
 
-const unitTestFiles = '**/*.{test,spec,unit}.ts';
+import { E2E_TEST_GLOB, UNIT_TEST_GLOBS } from './project.config.ts';
 
 export default defineConfig({
   plugins: [
@@ -14,7 +14,7 @@ export default defineConfig({
         '.output/**',
         '.wxt/**',
         'entrypoints/**',
-        unitTestFiles,
+        ...UNIT_TEST_GLOBS,
       ],
       reporter: ['text', 'json'],
       thresholds: {
@@ -25,7 +25,7 @@ export default defineConfig({
       },
     },
     environment: 'jsdom',
-    include: [unitTestFiles],
-    exclude: [...configDefaults.exclude, '**/*.e2e.playwright.ts'],
+    include: UNIT_TEST_GLOBS,
+    exclude: [...configDefaults.exclude, E2E_TEST_GLOB],
   },
 });

@@ -1,9 +1,8 @@
 {
-  "extends": "./.wxt/tsconfig.json",
+  "extends": ["@tsconfig/strictest/tsconfig.json", "./.wxt/tsconfig.json"],
   "compilerOptions": {
-    "noEmitOnError": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noPropertyAccessFromIndexSignature": false,
     "paths": {
       "@diffseek/app": ["./src/app/index.ts"],
       "@diffseek/browser": ["./src/adapters/browser/index.ts"],
