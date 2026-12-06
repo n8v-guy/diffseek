@@ -137,7 +137,7 @@ export function installReviewTrace(): ReviewTrace {
   });
 
   // This population includes the whole page, and is identical for control and extension.
-  const churnObserver = new MutationObserver((records) => {
+  function countChurn(records: MutationRecord[]): void {
     churn.mutations += countMutations(records);
     for (const kind of ['treeRows', 'panels'] as const) {
       const { added, removed } = rowIds(records, selectors[kind], false);
@@ -147,7 +147,8 @@ export function installReviewTrace(): ReviewTrace {
         if (churnGone[kind].delete(id)) churn[`${kind}Readded`] += 1;
       }
     }
-  });
+  }
+  const churnObserver = new MutationObserver(countChurn);
   churnObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 
   const listeners = new AbortController();
@@ -226,8 +227,12 @@ export function installReviewTrace(): ReviewTrace {
         }
       }
     },
-    readChurn: (): GithubChurn => ({ ...churn }),
+    readChurn(): GithubChurn {
+      countChurn(churnObserver.takeRecords());
+      return { ...churn };
+    },
     resetChurn() {
+      churnObserver.takeRecords();
       for (const key of Object.keys(churn) as (keyof GithubChurn)[]) churn[key] = 0;
       churnGone.treeRows.clear();
       churnGone.panels.clear();

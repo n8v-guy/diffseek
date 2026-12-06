@@ -17,6 +17,20 @@ afterEach(() => {
 });
 
 describe('review trace', () => {
+  it('counts pending mutations only inside the churn window', async () => {
+    const text = document.createTextNode('before');
+    let snapshot;
+    await afterDomChange(() => {
+      document.body.append(text);
+      trace.resetChurn();
+      text.data = 'inside';
+      snapshot = trace.readChurn();
+      text.data = 'after';
+    });
+    expect(snapshot).toMatchObject({ mutations: 1 });
+    expect(trace.readChurn().mutations).toBe(2);
+  });
+
   it('counts completed write passes and attributes only writes in their observer window', async () => {
     await afterDomChange(() => document.body.append(document.createElement('main')));
     expect(trace.read().domMutations).toBe(0);

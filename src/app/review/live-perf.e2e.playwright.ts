@@ -47,7 +47,12 @@ import {
   untilAttribute,
   untilDom,
 } from './test-support/live-wait.support';
-import { installReviewTrace, readRedraws, resetRedraws } from './test-support/redraw-trace.support';
+import {
+  installReviewTrace,
+  readRedraws,
+  resetRedraws,
+  type GithubChurn,
+} from './test-support/redraw-trace.support';
 
 const liveEnabled = process.env.DIFFSEEK_LIVE_E2E === '1';
 const livePrUrl = process.env.DIFFSEEK_LIVE_PR_URL ?? defaultLivePrUrl;
@@ -416,7 +421,10 @@ async function untilGithubFiles(page: Page, step: LiveStep, viewed: number): Pro
 }
 
 async function recordChurn(page: Page, step: LiveStep, run: keyof ChurnSamples): Promise<void> {
-  const churn = await page.evaluate(() => window.__diffseekTrace.readChurn());
+  noteChurn(step, run, await page.evaluate(() => window.__diffseekTrace.readChurn()));
+}
+
+function noteChurn(step: LiveStep, run: keyof ChurnSamples, churn: GithubChurn): void {
   githubChurn[step][run].push(churn);
   console.log(`diffseek live-churn:${step}:${run}`, churn);
 }
@@ -483,10 +491,35 @@ async function runToggle(page: Page): Promise<RedrawCounts> {
   await resetRedraws(page);
   await openFilterMenu(page);
   const before = await readRedraws(page);
-  await resetChurn(page);
-  await page.locator(viewedToggle).click({ timeout: stepTimeout });
-  await untilDom(page, { kind: 'attr', selector: 'html', name: 'data-diffseek-filtered', value: 'true' }, stepTimeout, 'viewed filter applied');
-  await recordChurn(page, 'toggle-filter', 'extension');
+  // Keep Playwright actionability and round trips outside the churn window.
+  const watch = await page.evaluateHandle((selector) => {
+    const trace = window.__diffseekTrace;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const result = new Promise<GithubChurn>((finish) => {
+      const start = (event: MouseEvent) => {
+        if (!event.isTrusted || !(event.target instanceof Element) || !event.target.closest(selector)) return;
+        document.removeEventListener('click', start, true);
+        trace.resetChurn();
+        document.addEventListener('diffseek-reconciled', () => {
+          if (document.documentElement.dataset.diffseekFiltered !== 'true') return;
+          finish(trace.readChurn());
+          listeners.abort();
+        }, { signal });
+      };
+      document.addEventListener('click', start, { capture: true, signal });
+    });
+    return { result, stop: () => listeners.abort() };
+  }, viewedToggle);
+  try {
+    const [churn] = await Promise.all([
+      guard(watch.evaluate(({ result }) => result), stepTimeout, 'viewed filter applied'),
+      page.locator(viewedToggle).click({ timeout: stepTimeout }),
+    ]);
+    noteChurn('toggle-filter', 'extension', churn);
+  } finally {
+    await watch.evaluate(({ stop }) => stop()).finally(() => watch.dispose());
+  }
   return subtractCounts(await readRedraws(page), before);
 }
 
