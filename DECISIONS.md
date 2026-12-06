@@ -287,6 +287,8 @@ Store icon the same way.
 the same icons. The main drawing turns to mush below 48 px. **Cost:** The build
 needs resvg's native package, and the store icon is uploaded by hand.
 
+Generate store screenshots with the tool in [diffseek-test-data](https://github.com/sha-tm/diffseek-test-data/pull/3).
+
 ## D019 — Filtered-out files are hidden with one attribute, not collapsed
 
 **Decision:** A filtered-out file's tree row and diff region both get the same

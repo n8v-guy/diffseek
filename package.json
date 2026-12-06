@@ -31,7 +31,6 @@
     "release:zip": "wxt zip --config config/wxt.config.ts",
     "zip:firefox": "wxt zip -b firefox --config config/wxt.config.ts && git archive --format=zip --output=.output/diffseek-$(node --input-type=module -e 'import {readFileSync} from \"node:fs\"; process.stdout.write(JSON.parse(readFileSync(\".output/firefox-mv3/manifest.json\",\"utf8\")).version)')-sources.zip HEAD",
     "store-icon": "./scripts/icons.ts",
-    "store-screenshots": "./scripts/store-screenshots.ts",
     "test": "vitest --config config/vitest.config.ts",
     "test:ci": "vitest run --config config/vitest.config.ts",
     "test:e2e": "pnpm build --mode e2e && playwright test --config config/playwright.config.ts",
