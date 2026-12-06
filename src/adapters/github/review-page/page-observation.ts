@@ -192,24 +192,6 @@ function sharedRegionParent(
   return parent;
 }
 
-export function collectReviewNodeIds(
-  node: Node,
-  kind: 'tree' | 'panel',
-  into: Set<string>,
-): void {
-  if (!(node instanceof Element)) return;
-  // The filter menu is not a file tree. Walking it on every open showed up as
-  // longer long tasks and cannot be a tree or diff-panel rebuild.
-  const role = node.getAttribute('role');
-  if (role === 'menu' || role === 'menuitem' || role === 'menuitemcheckbox') return;
-  const selector = kind === 'tree' ? fileTreeItemSelector : diffRegionSelector;
-  const rows = [
-    ...(node.matches(selector) ? [node] : []),
-    ...node.querySelectorAll<HTMLElement>(selector),
-  ];
-  for (const row of rows) into.add(row.id);
-}
-
 function isImmediateRecord(record: MutationRecord): boolean {
   if (isFilterMenuRecord(record) || isTreeContainerRecord(record)) return true;
   if (record.type !== 'attributes') return false;

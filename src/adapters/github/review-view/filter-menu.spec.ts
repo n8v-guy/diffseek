@@ -437,7 +437,7 @@ describe('mountFilterMenu', () => {
     expect(element.textContent).toContain('@other/platform');
   });
 
-  it('marks only the currently visible files for a label', () => {
+  it('marks hidden and visible files in a category', () => {
     const element = menu();
     const state = filters();
     const onChange = vi.fn();

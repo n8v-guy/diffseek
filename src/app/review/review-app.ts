@@ -52,8 +52,7 @@ type ReviewAppOptions = {
   writeFilterDefaults?: (defaults: FilterDefaults) => Promise<void>;
 };
 
-export type ReviewApp = {
-  reconcile: () => void;
+type ReviewApp = {
   stop: () => void;
 };
 
@@ -69,7 +68,7 @@ export async function startReviewApp(
   if (changesPath) {
     const hash = options.hash?.() ?? location.hash;
     (options.replace ?? location.replace.bind(location))(`${changesPath}${hash}`);
-    return { reconcile() {}, stop() {} };
+    return { stop() {} };
   }
   const dependencies = {
     readImmediate: options.readImmediate ?? readImmediateMetadata,
@@ -129,16 +128,6 @@ export async function startReviewApp(
     session.start();
   };
 
-  const reconcile = () => {
-    if (lifecycle.signal.aborted) return;
-    const next = reviewFromPath(pathname());
-    if (next?.key === review?.key) {
-      session?.reconcile();
-      return;
-    }
-    void replaceSession(next);
-  };
-
   const observer = new MutationObserver(() => {
     if (lifecycle.signal.aborted || scheduled) return;
     scheduled = true;
@@ -152,7 +141,6 @@ export async function startReviewApp(
   await replaceSession(reviewFromPath(pathname()));
 
   return {
-    reconcile,
     stop() {
       if (lifecycle.signal.aborted) return;
       lifecycle.abort();

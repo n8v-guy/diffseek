@@ -69,13 +69,6 @@ import {
   type QuietRevalidate,
 } from './quiet-revalidate';
 import {
-  installRedrawTrace,
-  noteReconcile,
-  noteReconcileEntry,
-  noteReconcileNoop,
-  trackDiffseekWrites,
-} from './redraw-trace';
-import {
   autoViewWork,
   cancelPanelReconcile,
   classifyKeyFor,
@@ -88,6 +81,9 @@ import {
   retainNativeOwners,
   syncViewedLabels,
 } from './session-observation';
+
+const measureRedraws = import.meta.env.MODE === 'e2e';
+const writesEvent = 'diffseek-test-writes';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
 
@@ -185,8 +181,7 @@ export class ReviewSession {
     options.root.addEventListener('click', this.onNativeClick, true);
     this.autoViewNotice = autoViewNotice(options.root);
     this.quiet = sessionQuiet(options.root, options.quietClock, () => this.requestRevalidation());
-    installRedrawTrace(options.root);
-    delete options.root.documentElement.dataset.diffseekFirstRenderEpoch;
+    if (measureRedraws) options.root.dispatchEvent(new Event('diffseek-test-session'));
     this.observer = new MutationObserver((records) => {
       const mode = classifyPageMutations(records, this.regionNodes);
       if (mode) this.onPageMutation(mode);
@@ -203,7 +198,7 @@ export class ReviewSession {
 
   start(): void { this.reconcile(); }
 
-  reconcile(): void {
+  private reconcile(): void {
     if (this.lifecycle.signal.aborted || this.reconciling) {
       this.dirty = true;
       return;
@@ -238,7 +233,6 @@ export class ReviewSession {
   }
 
   private reconcileOnce(): void {
-    noteReconcileEntry(this.options.root);
     const firstObservation = !this.metadataWatch.ready;
     const metadataOpportunity = consumeMetadataOpportunity(this.metadataWatch, this.options.root) || firstObservation;
     // Disconnect while writing so our own dataset toggles do not
@@ -316,7 +310,12 @@ export class ReviewSession {
       countsSettling: countsSettling(this.options.settledCounts, this.options.review.key),
     });
     if (this.sawFilterMenu && menus.length === 0) { this.badgeDue = true; this.sawFilterMenu = false; }
-    const badge = trackDiffseekWrites(root, () => syncFilterReset(root, { filters: this.filters, filterDefaults: this.options.filterDefaults, onChange: () => this.schedule() }, this.badgeDue));
+    const badge = syncFilterReset(root, {
+      filters: this.filters,
+      filterDefaults: this.options.filterDefaults,
+      onChange: () => this.schedule(),
+    }, this.badgeDue);
+    if (measureRedraws) root.dispatchEvent(new Event(writesEvent));
     if (badge.placed) this.badgeDue = false;
     const resetMoved = badge.wrote;
     const change = changedSurfaces(this.applied, plan);
@@ -325,14 +324,12 @@ export class ReviewSession {
     const staleMenus = change.menu ? menus : menus.filter(menuNeedsRemount);
     if (!resetMoved && !pageStale && staleMenus.length === 0 && defaultViewedPaths.length === 0) {
       this.reattachObservers();
-      noteReconcileNoop(root);
       return;
     }
-    trackDiffseekWrites(root, () => {
-      if (pageStale) this.applyPage(catalogSnapshot);
-      if (defaultViewedPaths.length > 0) this.enqueueDefaultViewed(defaultViewedPaths);
-      for (const menu of staleMenus) this.mountMenu(menu, catalogSnapshot, generatedDefaultBusy);
-    });
+    if (pageStale) this.applyPage(catalogSnapshot);
+    if (defaultViewedPaths.length > 0) this.enqueueDefaultViewed(defaultViewedPaths);
+    for (const menu of staleMenus) this.mountMenu(menu, catalogSnapshot, generatedDefaultBusy);
+    if (measureRedraws) root.dispatchEvent(new Event(writesEvent));
     this.sawFilterMenu = menus.some((menu) => menu.isConnected && menu.dataset.diffseekMenuOwned === 'true');
     this.reattachObservers();
     this.emitReconciled();
@@ -364,8 +361,7 @@ export class ReviewSession {
   }
 
   /**
-   * The only way to request a pass besides `start` and the app's own
-   * `reconcile`. Requests in the same task or frame share one pass.
+   * Requests in the same task or frame share one pass.
    */
   private schedule(options: PanelScheduleOptions = {}): void {
     if (this.lifecycle.signal.aborted) return;
@@ -534,8 +530,10 @@ export class ReviewSession {
   }
 
   private emitReconciled(): void {
-    noteReconcile(this.options.root);
+    const epoch = measureRedraws ? Date.now() : undefined;
     saveFilterSelection(this.options.root, this.options.review.key, this.filters);
-    this.options.root.dispatchEvent(new CustomEvent('diffseek-reconciled'));
+    this.options.root.dispatchEvent(new CustomEvent('diffseek-reconciled',
+      measureRedraws ? { detail: epoch } : undefined,
+    ));
   }
 }

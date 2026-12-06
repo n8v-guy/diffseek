@@ -1,14 +1,5 @@
 import type { BrowserContext, ElementHandle, Page } from '@playwright/test';
 
-/** Page mutations and diff-panel or tree-row removals, counted the same with and without DiffSeek. */
-export type GithubChurn = {
-  mutations: number;
-  panelsRemoved: number;
-  panelsReadded: number;
-  treeRowsRemoved: number;
-  treeRowsReadded: number;
-};
-
 /**
  * Event-based waits for the live e2e. Each wait is a MutationObserver in the
  * page that resolves the moment its condition holds, so measurements are not
@@ -21,13 +12,11 @@ export type DomCondition =
   | { kind: 'count'; selector: string; count: number }
   | { kind: 'text'; selector: string; pattern: string }
   | { kind: 'attr'; selector: string; name: string; value: string }
-  | { kind: 'dataset-above'; key: string; value: number }
   | { kind: 'link-text'; pattern: string }
   | { kind: 'unviewed-file-row' }
   | { kind: 'filter-button-ready' }
   | { kind: 'filter-menu-or-replaced' }
-  | { kind: 'tree-hidden'; ids?: string[] }
-  | { kind: 'trace-settled' };
+  | { kind: 'tree-hidden'; ids?: string[] };
 
 declare global {
   interface Window {
@@ -40,8 +29,6 @@ declare global {
     };
     __liveFilterClick?: () => Promise<string>;
     __liveMeasureFilterClick?: () => void;
-    __liveChurn?: GithubChurn;
-    __liveChurnReset?: () => void;
   }
 }
 
@@ -111,10 +98,6 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
             document.querySelector(condition.selector)?.getAttribute(condition.name) ===
               condition.value,
           );
-        case 'dataset-above':
-          return mark(
-            Number(document.documentElement.dataset[condition.key] ?? '0') > condition.value,
-          );
         case 'link-text':
           return mark(
             [...document.querySelectorAll('a')].some(
@@ -129,10 +112,6 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
         }
         case 'tree-hidden':
           return mark(treeHidden(condition.ids));
-        case 'trace-settled': {
-          const data = document.documentElement.dataset;
-          return mark(data.diffseekTreeOpen === '0' && data.diffseekPanelOpen === '0');
-        }
       }
     };
     const observe = (test: () => string) =>
@@ -164,7 +143,6 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
       observe(() => (element.getAttribute(name) === value ? 'ready' : ''));
   });
   await context.addInitScript(installFilterMeasurement);
-  await context.addInitScript(countChurn);
 }
 
 /** Capture the browser click before GitHub handles it, after Playwright's actionability wait. */
@@ -207,58 +185,6 @@ function installFilterMeasurement(): void {
       return current && current !== button ? 'replaced' : '';
     });
   }, true);
-}
-
-/**
- * In-page init script, so it must be self-contained. Counts page churn the
- * same with and without DiffSeek, off the DOM so reading it adds no mutation.
- */
-function countChurn(): void {
-  const churn = { mutations: 0, panelsRemoved: 0, panelsReadded: 0, treeRowsRemoved: 0, treeRowsReadded: 0 };
-  const rows = [
-    { kind: 'panels', selector: '[role="region"][id^="diff-"]', gone: new Set<string>() },
-    { kind: 'treeRows', selector: '[role="treeitem"]', gone: new Set<string>() },
-  ] as const;
-  const rowIds = (records: MutationRecord[], nodes: 'addedNodes' | 'removedNodes', selector: string) =>
-    new Set(
-      records.flatMap((record) =>
-        [...record[nodes]].flatMap((node) =>
-          node instanceof Element
-            ? [...(node.matches(selector) ? [node] : []), ...node.querySelectorAll(selector)].map((row) => row.id)
-            : [],
-        ),
-      ),
-    );
-  window.__liveChurn = churn;
-  window.__liveChurnReset = () => {
-    for (const key of Object.keys(churn) as (keyof GithubChurn)[]) churn[key] = 0;
-    for (const { gone } of rows) gone.clear();
-  };
-  new MutationObserver((records) => {
-    for (const record of records) {
-      churn.mutations += record.type === 'childList' ? record.addedNodes.length + record.removedNodes.length : 1;
-    }
-    for (const { kind, selector, gone } of rows) {
-      const removed = rowIds(records, 'removedNodes', selector);
-      churn[`${kind}Removed`] += removed.size;
-      for (const id of removed) gone.add(id);
-      for (const id of rowIds(records, 'addedNodes', selector)) {
-        if (gone.delete(id)) churn[`${kind}Readded`] += 1;
-      }
-    }
-  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-}
-
-/** Restarts the page churn count; a new document starts at zero. */
-export async function resetChurn(page: Page): Promise<void> {
-  await page.evaluate(() => window.__liveChurnReset?.());
-}
-
-export async function readChurn(page: Page): Promise<GithubChurn> {
-  return page.evaluate(() => {
-    if (window.__liveChurn === undefined) throw new Error('live churn is not installed');
-    return { ...window.__liveChurn };
-  });
 }
 
 export async function untilDom(
@@ -304,7 +230,7 @@ export async function measureFilterClick(page: Page): Promise<void> {
 }
 
 /** Failure guard only: rejects if the event never comes. */
-async function guard<T>(work: Promise<T>, guardMs: number, message: string): Promise<T> {
+export async function guard<T>(work: Promise<T>, guardMs: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${message}: not seen within ${guardMs} ms`)), guardMs);

@@ -23,7 +23,6 @@ export {
 } from './review-page/page-adapter';
 export {
   classifyPageMutations,
-  collectReviewNodeIds,
   type PageMutation,
   watchObservationRoots,
 } from './review-page/page-observation';
