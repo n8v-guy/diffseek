@@ -113,8 +113,8 @@ push to main, live end-to-end runs and starts a release if that commit has no
 matching `v*` tag. The `v*` tag namespace is reserved for releases.
 The release builds the store packages and publishes a versioned GitHub release
 with a changelog. If that release is already published, it leaves it in place.
-Its version comes from the commit count. Live end-to-end can
-also be started by hand on any branch whose head passed push CI. Pull requests
+Its version comes from the commit count. Live end-to-end can also be started
+by hand on any branch whose head passed push CI. Pull requests
 from this repository run it too, once their pull request CI passes; fork and
 Dependabot pull requests have no secrets and skip it. Runs share the signed-in
 session, so they queue one at a time. Only main continues to a release. Live

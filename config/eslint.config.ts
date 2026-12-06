@@ -12,6 +12,10 @@ import { E2E_TEST_GLOB, UNIT_TEST_GLOBS } from './project.config.ts';
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 const productFiles = ['entrypoints/**/*.ts', 'src/**/*.ts'];
+const namedReexports = {
+  selector: 'ExportAllDeclaration[exported=null]',
+  message: 'Name the re-exports. A star hides the package public surface.',
+};
 const testFiles = [
   ...UNIT_TEST_GLOBS,
   E2E_TEST_GLOB,
@@ -88,14 +92,7 @@ export default defineConfig(
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
       complexity: 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'ExportAllDeclaration[exported=null]',
-          message:
-            'Name the re-exports. A star hides the package public surface.',
-        },
-      ],
+      'no-restricted-syntax': ['error', namedReexports],
       'import-x/first': 'error',
       'import-x/newline-after-import': 'error',
       'import-x/order': [
@@ -165,6 +162,14 @@ export default defineConfig(
           'process', 'require', 'setImmediate', '__dirname', '__filename',
         ],
       }],
+      'no-restricted-syntax': [
+        'error',
+        namedReexports,
+        {
+          selector: 'TSQualifiedName[left.name="NodeJS"]',
+          message: 'Use browser types in adapters and modules.',
+        },
+      ],
     },
   },
   {
