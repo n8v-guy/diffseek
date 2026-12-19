@@ -8,17 +8,13 @@ import playwright from 'eslint-plugin-playwright';
 import { configs as sonarConfigs } from 'eslint-plugin-sonarjs';
 import { configs as tseslintConfigs } from 'typescript-eslint';
 
-import { TEST_SUFFIXES } from './project.config.ts';
+import { E2E_TEST_GLOB, UNIT_TEST_GLOBS } from './project.config.ts';
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
-const suffixFiles = TEST_SUFFIXES.map((suffix) => `**/*${suffix}`);
 const productFiles = ['entrypoints/**/*.ts', 'src/**/*.ts'];
-const unitFiles = suffixFiles.filter(
-  (pattern) => pattern !== '**/*.e2e.playwright.ts',
-);
-const e2eFiles = ['**/*.e2e.playwright.ts'];
 const testFiles = [
-  ...suffixFiles,
+  ...UNIT_TEST_GLOBS,
+  E2E_TEST_GLOB,
   '**/*.fixture.ts',
   '**/*.support.ts',
   '**/fixtures/**',
@@ -159,12 +155,12 @@ export default defineConfig(
     },
   },
   {
-    files: unitFiles,
+    files: UNIT_TEST_GLOBS,
     plugins: { vitest },
     rules: { ...vitest.configs.recommended.rules },
   },
   {
     ...playwright.configs['flat/recommended'],
-    files: e2eFiles,
+    files: [E2E_TEST_GLOB],
   },
 );
