@@ -131,7 +131,7 @@ test('clears native filters before taking over the menu', async ({ extension: { 
     await viewed.evaluate(
       (item, generatedItem) =>
         Boolean(
-          item.compareDocumentPosition(generatedItem as Node) &
+          item.compareDocumentPosition(generatedItem) &
             Node.DOCUMENT_POSITION_FOLLOWING,
         ),
       await generated.elementHandle(),
