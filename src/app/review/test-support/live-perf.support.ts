@@ -102,48 +102,49 @@ export type CookieLike = {
 };
 
 /**
- * Defaults come from the last month of Live E2E run medians, per load.
- * Seconds: round up to 0.1 s of p90 + min(3 s, 10% of p90). Menu open shares
- * one limit, the largest of the three loads. Redraws, reconciles, and DOM
- * mutations must be less than or equal to the highest observed value.
+ * Defaults use successful main Live E2E runs from the last 28 days. Seconds
+ * are the highest run median plus min(3 s, 10% of it), rounded up to 0.1 s.
+ * Cold, warm, and hot share the largest menu limit. Reconciles, DOM mutations, and
+ * churn differences use the highest asserted value: run medians for median
+ * checks and single samples for per-sample checks.
  */
 export function defaultLivePerfBudgets(
   env: NodeJS.ProcessEnv = process.env,
 ): LivePerfBudgets {
   return {
-    coldFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_RENDER_S, 4.7),
-    warmFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_RENDER_S, 4.6),
-    hotFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_HOT_RENDER_S, 3.5),
-    coldPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_PANELS_S, 13.1),
-    warmPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_PANELS_S, 13.4),
-    hotPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_HOT_PANELS_S, 10.3),
-    menuOpenSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_MENU_S, 2.3),
-    reconciles: numberEnv(env.DIFFSEEK_LIVE_BUDGET_RECONCILES, 9),
-    domMutations: numberEnv(env.DIFFSEEK_LIVE_BUDGET_MUTATIONS, 7),
-    actionReconciles: numberEnv(env.DIFFSEEK_LIVE_BUDGET_ACTION_RECONCILES, 8),
+    coldFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_RENDER_S, 4.5),
+    warmFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_RENDER_S, 4.1),
+    hotFirstRenderSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_HOT_RENDER_S, 1.5),
+    coldPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_PANELS_S, 9.4),
+    warmPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_PANELS_S, 8.6),
+    hotPanelsSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_HOT_PANELS_S, 8.7),
+    menuOpenSeconds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_MENU_S, 2.1),
+    reconciles: numberEnv(env.DIFFSEEK_LIVE_BUDGET_RECONCILES, 4),
+    domMutations: numberEnv(env.DIFFSEEK_LIVE_BUDGET_MUTATIONS, 4),
+    actionReconciles: numberEnv(env.DIFFSEEK_LIVE_BUDGET_ACTION_RECONCILES, 4),
     treeRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_TREE_REBUILDS, 0),
     panelRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_PANEL_REBUILDS, 0),
     coldTreeRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_TREE_REBUILDS, 1),
     coldPanelRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_COLD_PANEL_REBUILDS, 1),
     warmTreeRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_TREE_REBUILDS, 1),
     warmPanelRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_PANEL_REBUILDS, 1),
-    // Newer loads: seconds are twice the worst of 5 local runs; counts equal the worst seen locally or on CI.
+    // Scenario limits use the same 28-day rule as the three main loads.
     scenarios: {
-      coldMark: scenarioLimits(env, 'COLD_MARK', { firstRenderSeconds: 6.9, menuOpenSeconds: 5.6, panelsSeconds: 69.7, reconciles: 78, domMutations: 95, treeRebuilds: 0, panelRebuilds: 0 }),
-      unmark: scenarioLimits(env, 'UNMARK', { firstRenderSeconds: 12, menuOpenSeconds: 0, panelsSeconds: 12.7, reconciles: 1, domMutations: 2, treeRebuilds: 0, panelRebuilds: 0 }),
-      restored: scenarioLimits(env, 'RESTORED', { firstRenderSeconds: 7.6, menuOpenSeconds: 12.9, panelsSeconds: 77.9, reconciles: 41, domMutations: 18, treeRebuilds: 1, panelRebuilds: 1 }),
+      coldMark: scenarioLimits(env, 'COLD_MARK', { firstRenderSeconds: 4.0, menuOpenSeconds: 2.1, panelsSeconds: 24.2, reconciles: 78, domMutations: 19, treeRebuilds: 0, panelRebuilds: 0 }),
+      unmark: scenarioLimits(env, 'UNMARK', { firstRenderSeconds: 5.4, menuOpenSeconds: 0, panelsSeconds: 6.0, reconciles: 1, domMutations: 2, treeRebuilds: 0, panelRebuilds: 0 }),
+      restored: scenarioLimits(env, 'RESTORED', { firstRenderSeconds: 3.5, menuOpenSeconds: 2.0, panelsSeconds: 23.5, reconciles: 41, domMutations: 18, treeRebuilds: 1, panelRebuilds: 1 }),
     },
-    // The highest single-sample difference from the GitHub-only median in
-    // PR runs on 2026-11-27. Both samples end on GitHub's own viewed count;
+    // Highest observed per-run differences of medians from GitHub-only medians
+    // in the last 28 days. Both samples end on GitHub's own viewed count;
     // GitHub-only marks from the file header and mutates more than DiffSeek's
     // tree-row mark, so mark-viewed's negative difference is capped at zero.
     githubChurn: {
-      cold: { mutations: 2483, panelsRemoved: 8, treeRowsRemoved: 0 },
-      warm: { mutations: 2243, panelsRemoved: 4, treeRowsRemoved: 0 },
-      hot: { mutations: 1133, panelsRemoved: 24, treeRowsRemoved: 0 },
-      coldMark: { mutations: 11420, panelsRemoved: 142, treeRowsRemoved: 0 },
+      cold: { mutations: 2272, panelsRemoved: 4, treeRowsRemoved: 0 },
+      warm: { mutations: 2238, panelsRemoved: 4, treeRowsRemoved: 0 },
+      hot: { mutations: 723, panelsRemoved: 12, treeRowsRemoved: 0 },
+      coldMark: { mutations: 11271, panelsRemoved: 142, treeRowsRemoved: 0 },
       unmark: { mutations: 1740, panelsRemoved: 0, treeRowsRemoved: 0 },
-      restored: { mutations: 7317, panelsRemoved: 322, treeRowsRemoved: 288 },
+      restored: { mutations: 7289, panelsRemoved: 322, treeRowsRemoved: 288 },
       'toggle-filter': { mutations: 159, panelsRemoved: 4, treeRowsRemoved: 0 },
       'mark-viewed': { mutations: 0, panelsRemoved: 8, treeRowsRemoved: 0 },
     },

@@ -128,6 +128,7 @@ describe('live-perf helpers', () => {
     ).toEqual([]);
     expect(actionFailures('mark-viewed', { ...fast, treeRebuilds: 1 }, defaultLivePerfBudgets({}))).toEqual([
       'mark-viewed treeRebuilds 1 > 0',
+      'mark-viewed reconciles 6 > 4',
     ]);
     expect(hotLossFailures({ ...slow, scenario: 'hot' })).toEqual([]);
     expect(hotLossFailures({ ...slow, scenario: 'hot', panelNetLoss: 4 })).toEqual([
@@ -137,11 +138,11 @@ describe('live-perf helpers', () => {
       'no samples',
     ]);
     expect(medianBudgetFailures([slow, slow, slow], defaultLivePerfBudgets({}))).toEqual([
-      'cold firstRenderSeconds 50 > 4.7',
-      'cold menuOpenSeconds 20 > 2.3',
-      'cold panelsSeconds 100 > 13.1',
-      'cold reconciles 800 > 9',
-      'cold domMutations 20000 > 7',
+      'cold firstRenderSeconds 50 > 4.5',
+      'cold menuOpenSeconds 20 > 2.1',
+      'cold panelsSeconds 100 > 9.4',
+      'cold reconciles 800 > 4',
+      'cold domMutations 20000 > 4',
     ]);
     const githubChurn = emptyChurnSamples();
     const churn = { mutations: 40, panelsRemoved: 8, panelsReadded: 8, treeRowsRemoved: 0, treeRowsReadded: 0 };

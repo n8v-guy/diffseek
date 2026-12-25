@@ -87,21 +87,21 @@ and GitHub tree or panel rebuilds. Cold and warm keep those rebuilds within
 a bound, so a GitHub load redraw can be absent; a rebuild past the bound
 fails. Hot and restored expect every row GitHub removes to come back.
 The cold sample also toggles the viewed filter and marks one file viewed. Limits
-for cold, warm, and hot come from the last month of live end-to-end data, per
-load: median durations must stay under p90 + min(3 s, 10% of p90), rounded up
-to 0.1 s. Restored, cold-mark, and unmark have no such history yet, so their
-median durations must stay under twice the slowest of five local runs, rounded
-up to 0.1 s. Rebuild, reconcile, and page write counts must be less than or
-equal to the highest observed value.
+for all six loads come from successful main live end-to-end runs in the last
+28 days. Seconds are the highest run median plus min(3 s, 10% of it), rounded
+up to 0.1 s. Cold, warm, and hot share the largest menu limit. Reconcile, page
+write, and churn difference counts use the highest asserted value: run medians
+for median checks and single samples for per-sample checks.
 
 Each run also takes GitHub-only samples: fresh profiles without DiffSeek
 repeat the loads and mark one file viewed with GitHub's own button. Both
 kinds of sample count page mutations and diff-panel and tree-row removals the
 same way, from the same viewed state, until GitHub shows its viewed count and
 a diff panel for every file. Those counts are bounded by the DiffSeek median minus the GitHub-only
-median, at most the highest single-sample difference observed, so GitHub's
-own redraws do not count against DiffSeek. Filter toggles and unmark have no
-GitHub-only form and compare with zero, as do reconciles and page writes.
+median, at most the highest observed difference of medians (per run), so
+GitHub's own redraws do not count against DiffSeek. Filter toggles and
+unmark have no GitHub-only form and compare with zero, as do reconciles
+and page writes.
 
 Live end-to-end waits are event-based; timeouts only fail a stuck run. GitHub
 first renders a static Filter options button and swaps in an interactive one
