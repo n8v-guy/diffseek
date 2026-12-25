@@ -134,8 +134,8 @@ export function defaultLivePerfBudgets(
       unmark: scenarioLimits(env, 'UNMARK', { firstRenderSeconds: 5.4, menuOpenSeconds: 0, panelsSeconds: 6.0, reconciles: 1, domMutations: 2, treeRebuilds: 0, panelRebuilds: 0 }),
       restored: scenarioLimits(env, 'RESTORED', { firstRenderSeconds: 3.5, menuOpenSeconds: 2.0, panelsSeconds: 23.5, reconciles: 41, domMutations: 18, treeRebuilds: 1, panelRebuilds: 1 }),
     },
-    // Highest single-sample differences from GitHub-only medians in the last
-    // 28 days. Both samples end on GitHub's own viewed count;
+    // Highest observed per-run differences of medians from GitHub-only medians
+    // in the last 28 days. Both samples end on GitHub's own viewed count;
     // GitHub-only marks from the file header and mutates more than DiffSeek's
     // tree-row mark, so mark-viewed's negative difference is capped at zero.
     githubChurn: {
