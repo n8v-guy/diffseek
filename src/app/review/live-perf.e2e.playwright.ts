@@ -637,10 +637,13 @@ function subtractCounts(after: RedrawCounts, before: RedrawCounts): RedrawCounts
 }
 
 async function assertAuthenticatedReview(page: Page): Promise<void> {
-  await expect(
-    page.getByRole('link', { name: 'Sign in', exact: true }),
+  const signedOut =
+    new URL(page.url()).pathname === '/login' ||
+    (await page.locator('meta[name="user-login"][content=""]').count()) > 0;
+  expect(
+    signedOut,
     'GitHub session from DIFFSEEK_GITHUB_STORAGE_STATE is not authenticated',
-  ).toHaveCount(0);
+  ).toBe(false);
   await page.waitForURL(/\/changes(\?|$)/, { timeout: stepTimeout });
   await untilDom(page, { kind: 'present', selector: '[data-diffseek-viewed-action]' }, panelsTimeout, 'first DiffSeek control');
   await untilDom(page, { kind: 'filter-button-ready' }, stepTimeout, 'Filter options button interactive');
