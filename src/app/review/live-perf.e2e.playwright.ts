@@ -463,6 +463,18 @@ async function excludeFirstValues(page: Page): Promise<ReviewState> {
   }
   await untilDom(page, { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' }, stepTimeout, 'viewed files shown');
   await untilDom(page, { kind: 'tree-hidden' }, panelsTimeout, 'every filtered file hidden in the tree');
+  const alignment = await page.evaluate((selector) => {
+    const panels = [...document.querySelectorAll<HTMLElement>(selector)];
+    const first = panels.findIndex((panel) => panel.dataset.diffseekFilteredOut !== 'true');
+    const visible = panels[first];
+    const list = visible?.parentElement?.parentElement;
+    return {
+      hiddenLeading: panels.slice(0, first).some((panel) => panel.dataset.diffseekFilteredOut === 'true'),
+      topDelta: visible && list ? visible.getBoundingClientRect().top - list.getBoundingClientRect().top : NaN,
+    };
+  }, diffRegionSelector);
+  expect(alignment.hiddenLeading).toBe(true);
+  expect(Math.abs(alignment.topDelta)).toBeLessThanOrEqual(1);
   return reviewState(page);
 }
 
