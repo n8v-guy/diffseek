@@ -74,8 +74,7 @@
 }
 
 [data-diffseek-native-hidden],
-[data-diffseek-filtered-out='true'],
-[data-testid='progressive-diffs-list'] > :has(> [role='region'][id^='diff-'][data-diffseek-filtered-out='true']) {
+[data-diffseek-filtered-out='true'] {
   display: none !important;
 }
 
@@ -291,8 +290,8 @@
 }
 
 /* No file tree means the page is unsupported. Keep the node and hide it. */
-html[data-diffseek-filtered]:has([role='tree'][aria-label='File Tree']) :not(body, html):has(> [data-diffseek-filter-trigger][aria-expanded='false']) > [data-diffseek='filter-button-reset'],
-html[data-diffseek-filtered]:has([role='tree'][aria-label='File Tree']) :not(body, html):has(> [data-diffseek-filter-trigger]:not([aria-expanded])) > [data-diffseek='filter-button-reset'] {
+html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigger][aria-expanded='false']) > [data-diffseek='filter-button-reset'],
+html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigger]:not([aria-expanded])) > [data-diffseek='filter-button-reset'] {
   background: transparent;
   border: 0;
   box-shadow: none;

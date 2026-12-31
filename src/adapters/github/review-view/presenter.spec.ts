@@ -5,7 +5,7 @@ import { emptyFacetExclusions, planView } from '@diffseek/review';
 import type { FilterState } from '@diffseek/review';
 
 import fixture from '../review-page/fixtures/github-pr.html?raw';
-import { scanPage, type PageSnapshot } from '../review-page/page-adapter';
+import { pageNodesChanged, scanPage, type PageSnapshot } from '../review-page/page-adapter';
 
 import { ReviewPresenter } from './presenter';
 
@@ -26,12 +26,16 @@ function apply(
 function excludingConfig() {
   const snapshot = scanPage(document);
   if (!snapshot.supported) throw new Error(snapshot.reason);
-  snapshot.files
-    .find((file) => file.path === 'config/app.json')
-    ?.labels.push({ facet: 'groups', value: 'Config' });
+  labelConfig(snapshot);
   const state = filters();
   state.get('groups')?.add('Config');
   return { snapshot, state, presenter: new ReviewPresenter() };
+}
+
+function labelConfig(snapshot: Extract<PageSnapshot, { supported: true }>): void {
+  snapshot.files
+    .find((file) => file.path === 'config/app.json')
+    ?.labels.push({ facet: 'groups', value: 'Config' });
 }
 
 
@@ -102,6 +106,61 @@ describe('ReviewPresenter', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it('marks progressive wrappers and clears them when their regions become visible', () => {
+    const panel = document.getElementById('diff-config');
+    if (!panel) throw new Error('Missing fixture panel');
+    const list = document.createElement('div');
+    list.dataset.testid = 'progressive-diffs-list';
+    const wrapper = document.createElement('div');
+    panel.before(list);
+    list.append(wrapper);
+    wrapper.append(panel);
+
+    const { snapshot, state, presenter } = excludingConfig();
+    apply(presenter, snapshot, state);
+    expect(wrapper.dataset.diffseekFilteredOut).toBe('true');
+    expect(panel.dataset.diffseekFilteredOut).toBe('true');
+
+    apply(presenter, snapshot, filters());
+    expect(wrapper.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(panel.dataset.diffseekFilteredOut).toBeUndefined();
+  });
+
+  it('moves wrapper markers after DOM replacement and clears detached wrappers on teardown', () => {
+    const { snapshot, state, presenter } = excludingConfig();
+    apply(presenter, snapshot, state);
+    const panel = document.getElementById('diff-config');
+    if (!panel) throw new Error('Missing fixture panel');
+    const list = document.createElement('div');
+    list.dataset.testid = 'progressive-diffs-list';
+    const first = document.createElement('div');
+    panel.before(list);
+    list.append(first);
+    first.append(panel);
+
+    const wrapped = scanPage(document);
+    if (!wrapped.supported) throw new Error(wrapped.reason);
+    labelConfig(wrapped);
+    expect(pageNodesChanged(snapshot, wrapped)).toBe(true);
+    apply(presenter, wrapped, state);
+    expect(first.dataset.diffseekFilteredOut).toBe('true');
+
+    const replacement = document.createElement('div');
+    replacement.append(panel);
+    first.replaceWith(replacement);
+    const replaced = scanPage(document);
+    if (!replaced.supported) throw new Error(replaced.reason);
+    labelConfig(replaced);
+    expect(pageNodesChanged(wrapped, replaced)).toBe(true);
+    apply(presenter, replaced, state);
+    expect(first.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(replacement.dataset.diffseekFilteredOut).toBe('true');
+
+    replacement.remove();
+    presenter.reset(document);
+    expect(replacement.dataset.diffseekFilteredOut).toBeUndefined();
+  });
+
   it('removes its attribute on teardown and leaves GitHub hidden rows alone', () => {
     const { snapshot, state, presenter } = excludingConfig();
     apply(presenter, snapshot, state);
@@ -136,10 +195,17 @@ describe('ReviewPresenter', () => {
     );
     const panel = document.getElementById('diff-config');
     if (!panel) throw new Error('Missing fixture panel');
+    const list = document.createElement('div');
+    list.dataset.testid = 'progressive-diffs-list';
+    const wrapper = document.createElement('div');
+    panel.before(list);
+    list.append(wrapper);
+    wrapper.append(panel);
     const { snapshot, state, presenter } = excludingConfig();
     apply(presenter, snapshot, state);
     expect(filteredOut('config/app.json')).toBe(true);
     expect(filteredOut('config')).toBe(true);
+    expect(wrapper.dataset.diffseekFilteredOut).toBe('true');
 
     const loading = document.createElement('div');
     loading.id = panel.id;
@@ -149,6 +215,7 @@ describe('ReviewPresenter', () => {
 
     apply(presenter, excludingConfig().snapshot, state);
     expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
+    expect(wrapper.dataset.diffseekFilteredOut).toBeUndefined();
     expect(filteredOut('config/app.json')).toBe(false);
     expect(filteredOut('config')).toBe(false);
 
@@ -156,6 +223,7 @@ describe('ReviewPresenter', () => {
     apply(presenter, excludingConfig().snapshot, state);
     expect(loading.dataset.diffseekFilteredOut).toBeUndefined();
     expect(panel.dataset.diffseekFilteredOut).toBe('true');
+    expect(wrapper.dataset.diffseekFilteredOut).toBe('true');
     expect(filteredOut('config/app.json')).toBe(true);
     expect(filteredOut('config')).toBe(true);
   });

@@ -8,6 +8,7 @@ const loadingLabelSelector = '[aria-label^="Loading "]';
 export const loadedDiffRegionSelector = `${diffRegionSelector}:not(${loadingLabelSelector})`;
 export const loadingDiffRegionSelector = `${diffRegionSelector}${loadingLabelSelector}`;
 export const fileTreeSelector = '[role="tree"][aria-label="File Tree"]';
+const progressiveDiffsListSelector = '[data-testid="progressive-diffs-list"]';
 export const fileTreeItemSelector = '[role="treeitem"]';
 const treeRowSelector = `${fileTreeItemSelector}[id]`;
 const fileLinkSelector = 'a[href^="#diff-"]';
@@ -35,6 +36,7 @@ type SupportedSnapshot = {
   tree: HTMLElement;
   rows: HTMLElement[];
   regions: HTMLElement[];
+  diffWrappers: (HTMLElement | null)[];
   panels: Map<string, HTMLElement>;
   filterablePaths: Set<string>;
   viewedControl: (path: string, watch?: WatchPanels) => HTMLButtonElement | null;
@@ -49,6 +51,7 @@ export function pageNodesChanged(previous: SupportedSnapshot | null, next: Suppo
     previous.rows.some((row, index) => row !== next.rows[index]) ||
     previous.regions.length !== next.regions.length ||
     previous.regions.some((region, index) => region !== next.regions[index]) ||
+    previous.diffWrappers.some((wrapper, index) => wrapper !== next.diffWrappers[index]) ||
     previous.panels.size !== next.panels.size ||
     [...next.panels].some(([path, panel]) => previous.panels.get(path) !== panel);
 }
@@ -59,6 +62,9 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
 
   const rows = [...tree.querySelectorAll<HTMLElement>(treeRowSelector)];
   const regions = diffRegionElements(root);
+  const diffWrappers = regions.map((region) => region.closest<HTMLElement>(
+    `${progressiveDiffsListSelector} > *`,
+  ));
   const byId = new Map<string, HTMLElement | null>();
   for (const region of regions) {
     byId.set(region.id, byId.has(region.id) ? null : region);
@@ -130,7 +136,16 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
   }
 
   return {
-    supported: true, files, unavailable, tree, rows, regions, panels, filterablePaths, viewedControl,
+    supported: true,
+    files,
+    unavailable,
+    tree,
+    rows,
+    regions,
+    diffWrappers,
+    panels,
+    filterablePaths,
+    viewedControl,
     nativeViewedPath(event) {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const button = event.target.closest('button');

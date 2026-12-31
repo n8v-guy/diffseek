@@ -10,6 +10,7 @@ import {
   classifyPageMutations,
   dismissSnackbar,
   filterMenus,
+  filterTriggerMark,
   menuNeedsRepair,
   mountFilterMenu,
   mountViewedActions,
@@ -394,6 +395,9 @@ export class ReviewSession {
   private clearInjected(keepBadge = false): void {
     this.presenter.reset(this.options.root);
     this.snapshot = null;
+    for (const trigger of this.options.root.querySelectorAll(`[${filterTriggerMark}]`)) {
+      trigger.removeAttribute(filterTriggerMark);
+    }
     removeInjected(this.options.root, keepBadge);
   }
 
