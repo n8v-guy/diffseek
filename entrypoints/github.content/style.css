@@ -74,7 +74,8 @@
 }
 
 [data-diffseek-native-hidden],
-[data-diffseek-filtered-out='true'] {
+[data-diffseek-filtered-out='true'],
+[data-testid='progressive-diffs-list'] > :has(> [role='region'][id^='diff-'][data-diffseek-filtered-out='true']) {
   display: none !important;
 }
 
