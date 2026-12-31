@@ -27,7 +27,7 @@ export {
   type ActionResult,
   type ViewedTarget,
 } from './review-page/viewed-actions';
-export { syncFilterReset } from './review-view/filter-button-reset';
+export { filterTriggerMark, syncFilterReset } from './review-view/filter-button-reset';
 export { menuNeedsRepair, mountFilterMenu } from './review-view/filter-menu';
 export { ReviewPresenter } from './review-view/presenter';
 export {
