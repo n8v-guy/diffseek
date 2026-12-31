@@ -4,6 +4,40 @@ import { untilDom } from './test-support/live-wait.support';
 import { readRedraws } from './test-support/redraw-trace.support';
 import { attributesBody, searchResponse, searchRoute, test } from './test-support/review-fixture.support';
 
+test('removes filtered diff wrappers from the progressive list layout', async ({ extension: { openPull, writeFilterDefaults } }) => {
+  await writeFilterDefaults({ hidden: ['generated'], viewed: [] });
+  const page = await openPull(8);
+  await expect(page.locator('#diff-generated')).toHaveAttribute(
+    'data-diffseek-filtered-out',
+    'true',
+  );
+  await page.evaluate(() => {
+    const list = document.createElement('div');
+    list.id = 'progressive-diffs-list';
+    list.dataset.testid = 'progressive-diffs-list';
+    list.style.cssText = 'display: flex; flex-direction: column; gap: 16px';
+    const panels = [...document.querySelectorAll('[role="region"][id^="diff-"]')];
+    const generated = document.getElementById('diff-generated');
+    panels[0]?.before(list);
+    for (const panel of [generated, ...panels.filter((item) => item.id !== generated?.id)]) {
+      if (!panel) continue;
+      const wrapper = document.createElement('div');
+      wrapper.append(panel);
+      list.append(wrapper);
+    }
+  });
+  await expect(page.locator('#progressive-diffs-list > :first-child'))
+    .toHaveCSS('display', 'none');
+  await page.getByLabel('Filter options').click();
+  await page.locator(
+    '[data-filter-kind="generated"][data-filter-value="true"]',
+  ).click();
+  await expect(page.locator('#diff-generated'))
+    .not.toHaveAttribute('data-diffseek-filtered-out', 'true');
+  await expect(page.locator('#progressive-diffs-list > :first-child'))
+    .toHaveCSS('display', 'block');
+});
+
 test('hides generated and viewed files and auto-views generated for a fresh install, and honors saved preferences', async ({ extension: { openPull, writeFilterDefaults, readStoredFilterDefaults } }) => {
   await writeFilterDefaults(null);
   const page = await openPull(9);
