@@ -82,11 +82,7 @@ function migrateOverlays(
 }
 
 function isOverlay(value: unknown, version: number): value is StoredOverlay {
-  if (
-    !isRecord(value) ||
-    typeof value.oid !== 'string' ||
-    !isRecord(value.files)
-  ) {
+  if (!isRecord(value) || typeof value.oid !== 'string' || !isRecord(value.files)) {
     return false;
   }
   const texts = Object.values(value.files).every(
@@ -107,9 +103,7 @@ function isCacheEntry(value: unknown): value is CacheEntry {
   return (
     (value.overlays === undefined ||
       (isRecord(value.overlays) &&
-        Object.values(value.overlays).every((overlay) =>
-          isOverlay(overlay, version),
-        ))) &&
+        Object.values(value.overlays).every((overlay) => isOverlay(overlay, version)))) &&
     typeof value.refreshedAt === 'number' &&
     isRecord(value.files) &&
     Object.values(value.files).every(

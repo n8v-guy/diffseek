@@ -208,13 +208,10 @@ type PullLoad = {
 async function loadPull(load: PullLoad): Promise<DefaultMetadata> {
   const { review, base, paths, saved, key, timestamp, revalidate, request } = load;
   const replacing = revalidate && saved != null && overlayDue(saved, timestamp);
-  const covered =
-    saved != null && paths.every((path) => saved.files[path] !== undefined);
+  const covered = saved != null && paths.every((path) => saved.files[path] !== undefined);
   const oid = await pullOid(load, covered, replacing);
   const previous = saved != null && saved.oid === oid ? saved.files : undefined;
-  const missing = previous
-    ? paths.filter((path) => previous[path] === undefined)
-    : paths;
+  const missing = previous ? paths.filter((path) => previous[path] === undefined) : paths;
   const read = await readInto({}, missing, oid, review, request);
   const overlay = {
     oid,
@@ -222,9 +219,7 @@ async function loadPull(load: PullLoad): Promise<DefaultMetadata> {
       saved != null && saved.oid === oid && !replacing ? saved.refreshedAt : timestamp,
     files: {
       ...previous,
-      ...Object.fromEntries(
-        missing.map((path) => [path, read[path]?.text ?? null]),
-      ),
+      ...Object.fromEntries(missing.map((path) => [path, read[path]?.text ?? null])),
     },
   };
   const { files, merged } = await withFallback(
@@ -329,9 +324,7 @@ function applicable(
   paths: readonly string[],
 ): Record<string, string | null> {
   const allowed = new Set(paths);
-  return Object.fromEntries(
-    Object.entries(files).filter(([path]) => allowed.has(path)),
-  );
+  return Object.fromEntries(Object.entries(files).filter(([path]) => allowed.has(path)));
 }
 
 function overlayFiles(
@@ -432,7 +425,5 @@ async function readInto(
       }
     }),
   );
-  return Object.fromEntries(
-    Object.entries(next).filter(([path]) => !missing.has(path)),
-  );
+  return Object.fromEntries(Object.entries(next).filter(([path]) => !missing.has(path)));
 }

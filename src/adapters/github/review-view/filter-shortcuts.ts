@@ -34,9 +34,7 @@ export function itemOnlyAction(
   action.setAttribute(ariaLabelAttribute, `Show only ${options.label}`);
   action.setAttribute(
     ariaPressedAttribute,
-    String(
-      onlyFocusApplied(options.value, options.values, options.excluded),
-    ),
+    String(onlyFocusApplied(options.value, options.values, options.excluded)),
   );
   action.textContent = 'only';
   action.addEventListener('click', () => {
@@ -76,9 +74,7 @@ export function syncAlwaysRead(action: HTMLButtonElement, enabled: boolean): voi
   syncAttribute(
     action,
     ariaLabelAttribute,
-    enabled
-      ? 'Stop marking generated files viewed'
-      : alwaysReadLabel,
+    enabled ? 'Stop marking generated files viewed' : alwaysReadLabel,
   );
 }
 

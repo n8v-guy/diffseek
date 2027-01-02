@@ -1,8 +1,4 @@
-export {
-  readCache,
-  writeCache,
-  type RepositoryCache,
-} from './cache';
+export { readCache, writeCache, type RepositoryCache } from './cache';
 export {
   readFilterDefaults,
   writeFilterDefaults,

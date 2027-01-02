@@ -166,16 +166,28 @@ test.describe('live DiffSeek performance', () => {
     for (let index = 0; index < samples; index += 1) {
       const context = await startCleanContext(false);
       const page = await context.newPage();
-      await measureGithub(page, 'cold', () => page.goto(livePrUrl, { waitUntil: 'domcontentloaded' }));
+      await measureGithub(page, 'cold', () =>
+        page.goto(livePrUrl, { waitUntil: 'domcontentloaded' }),
+      );
       const viewedButton = (name: string) =>
-        page.locator('[data-diff-header-wrapper="true"]').getByRole('button', { name, exact: true }).first();
-      await measureGithub(page, 'mark-viewed', () => viewedButton('Not Viewed').click({ timeout: stepTimeout }), 1);
+        page
+          .locator('[data-diff-header-wrapper="true"]')
+          .getByRole('button', { name, exact: true })
+          .first();
+      await measureGithub(
+        page,
+        'mark-viewed',
+        () => viewedButton('Not Viewed').click({ timeout: stepTimeout }),
+        1,
+      );
       await Promise.all([
         waitForUnmarks(page, 1, stepTimeout),
         viewedButton('Viewed').click({ timeout: stepTimeout }),
       ]);
       await untilNoViewedFiles(page, 'after the GitHub-only unmark');
-      await measureGithub(page, 'warm', () => page.reload({ waitUntil: 'domcontentloaded' }));
+      await measureGithub(page, 'warm', () =>
+        page.reload({ waitUntil: 'domcontentloaded' }),
+      );
       await showConversation(page);
       await measureGithub(page, 'hot', () => showFiles(page));
       await showPullList(page);
@@ -183,7 +195,9 @@ test.describe('live DiffSeek performance', () => {
       await page.close();
       // Without auto-view, a cold-mark load is another cold load.
       const marking = await context.newPage();
-      await measureGithub(marking, 'coldMark', () => marking.goto(livePrUrl, { waitUntil: 'domcontentloaded' }));
+      await measureGithub(marking, 'coldMark', () =>
+        marking.goto(livePrUrl, { waitUntil: 'domcontentloaded' }),
+      );
       await marking.close();
     }
     expect(githubChurn.coldMark.control).toHaveLength(samples);
@@ -219,7 +233,12 @@ test.describe('live DiffSeek performance', () => {
 
       const filtered = await excludeFirstValues(page);
       await showPullList(page);
-      const restoredSample = await measureReview(page, 'restored', () => openPullFromList(page), filtered.hidden);
+      const restoredSample = await measureReview(
+        page,
+        'restored',
+        () => openPullFromList(page),
+        filtered.hidden,
+      );
       loads.restored.push(restoredSample);
       expect(rebuildFailures(restoredSample, budgets)).toEqual([]);
       expect(hotLossFailures(restoredSample)).toEqual([]);
@@ -258,7 +277,7 @@ test.describe('live DiffSeek performance', () => {
   });
 
   test('hide defaults hide generated and viewed files until shown', async () => {
-    const context = activeContext ?? await startCleanContext();
+    const context = activeContext ?? (await startCleanContext());
     await clearExtensionStore(context);
     await writeDefaults(context, hideDefaults);
     const page = await context.newPage();
@@ -268,9 +287,28 @@ test.describe('live DiffSeek performance', () => {
     const generated = page.locator(generatedToggle);
     const generatedCountSelector =
       '.diffseek-menu-row:has([data-filter-kind="generated"][data-filter-value="true"]) .diffseek-menu-count';
-    await untilDom(page, { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'mixed' }, stepTimeout, 'viewed toggle mixed');
-    await untilDom(page, { kind: 'attr', selector: generatedToggle, name: 'aria-checked', value: 'mixed' }, panelsTimeout, 'generated toggle mixed');
-    await untilDom(page, { kind: 'text', selector: generatedCountSelector, pattern: `^0/${expectedGeneratedTotal}$` }, panelsTimeout, 'generated count hidden');
+    await untilDom(
+      page,
+      { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'mixed' },
+      stepTimeout,
+      'viewed toggle mixed',
+    );
+    await untilDom(
+      page,
+      { kind: 'attr', selector: generatedToggle, name: 'aria-checked', value: 'mixed' },
+      panelsTimeout,
+      'generated toggle mixed',
+    );
+    await untilDom(
+      page,
+      {
+        kind: 'text',
+        selector: generatedCountSelector,
+        pattern: `^0/${expectedGeneratedTotal}$`,
+      },
+      panelsTimeout,
+      'generated count hidden',
+    );
     await expect(page.locator('[data-diffseek-always-read]')).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -278,10 +316,29 @@ test.describe('live DiffSeek performance', () => {
     );
 
     await viewed.click();
-    await untilDom(page, { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' }, stepTimeout, 'viewed toggle on');
+    await untilDom(
+      page,
+      { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' },
+      stepTimeout,
+      'viewed toggle on',
+    );
     await generated.click();
-    await untilDom(page, { kind: 'attr', selector: generatedToggle, name: 'aria-checked', value: 'true' }, stepTimeout, 'generated toggle on');
-    await untilDom(page, { kind: 'text', selector: generatedCountSelector, pattern: `^${generatedIndexedText(expectedGeneratedTotal)}$` }, panelsTimeout, 'generated count shown');
+    await untilDom(
+      page,
+      { kind: 'attr', selector: generatedToggle, name: 'aria-checked', value: 'true' },
+      stepTimeout,
+      'generated toggle on',
+    );
+    await untilDom(
+      page,
+      {
+        kind: 'text',
+        selector: generatedCountSelector,
+        pattern: `^${generatedIndexedText(expectedGeneratedTotal)}$`,
+      },
+      panelsTimeout,
+      'generated count shown',
+    );
     await page.close();
   });
 });
@@ -311,7 +368,12 @@ async function measureReview(
     await resetChurn(page);
     const started = Date.now();
     await navigate();
-    await untilDom(page, { kind: 'present', selector: '[data-diffseek-viewed-action]' }, panelsTimeout, 'first DiffSeek control');
+    await untilDom(
+      page,
+      { kind: 'present', selector: '[data-diffseek-viewed-action]' },
+      panelsTimeout,
+      'first DiffSeek control',
+    );
     const firstRenderSeconds = await renderSeconds(page, started);
     // GitHub removes and restores panels on these navigations. Row loss starts
     // at the first control. Restored reconciles and DOM writes start earlier,
@@ -322,28 +384,53 @@ async function measureReview(
     const menuOpenSeconds = await openFilterMenu(page);
     await untilDom(
       page,
-      { kind: 'text', selector: generatedCounter, pattern: generatedCategorizedPattern(expectedGeneratedTotal).source },
+      {
+        kind: 'text',
+        selector: generatedCounter,
+        pattern: generatedCategorizedPattern(expectedGeneratedTotal).source,
+      },
       panelsTimeout,
       'generated counter categorized',
     );
     if (scenario === 'coldMark') {
       // The counter covers loaded files only; this notice waits for streamed ones too.
-      await untilDom(page, { kind: 'text', selector: snackbar, pattern: '^Auto-view: generated files marked viewed$' }, viewedBatchTimeout, 'auto-view done');
+      await untilDom(
+        page,
+        {
+          kind: 'text',
+          selector: snackbar,
+          pattern: '^Auto-view: generated files marked viewed$',
+        },
+        viewedBatchTimeout,
+        'auto-view done',
+      );
       await untilGenerated(page, 'true');
     }
     if (scenario === 'restored') {
-      await untilDom(page, { kind: 'tree-hidden', ids: hidden }, panelsTimeout, 'the same files hidden again');
+      await untilDom(
+        page,
+        { kind: 'tree-hidden', ids: hidden },
+        panelsTimeout,
+        'the same files hidden again',
+      );
     }
     const panelsSeconds = secondsBetween(started);
     if (inPage) {
       // Wait for every removed row to return (event), not a fixed delay. The
       // trace still timestamps returns: one back after 500 ms is a net loss.
       // A row that never returns trips the guard and is then counted as lost.
-      await guard(page.evaluate(() => window.__diffseekTrace.untilRowsReturn()), stepTimeout, 'hot rows returned')
-        .catch(() => undefined);
+      await guard(
+        page.evaluate(() => window.__diffseekTrace.untilRowsReturn()),
+        stepTimeout,
+        'hot rows returned',
+      ).catch(() => undefined);
       await page.evaluate(() => window.__diffseekTrace.settleRows());
     }
-    await untilGithubFiles(page, scenario, scenario === 'coldMark' ? expectedGeneratedTotal : 0);
+    await untilGithubFiles(
+      page,
+      scenario,
+      scenario === 'coldMark' ? expectedGeneratedTotal : 0,
+    );
     await recordChurn(page, scenario, 'extension');
     return recordSample({
       scenario,
@@ -406,21 +493,48 @@ async function measureGithub(
 }
 
 /** The end of every churn sample: GitHub's viewed count, then a diff panel for each file it counts. */
-async function untilGithubFiles(page: Page, step: LiveStep, viewed: number): Promise<void> {
+async function untilGithubFiles(
+  page: Page,
+  step: LiveStep,
+  viewed: number,
+): Promise<void> {
   const restored = step === 'restored';
   if (restored) {
-    await untilDom(page, { kind: 'filter-button-ready' }, panelsTimeout, 'restored filter interactive');
+    await untilDom(
+      page,
+      { kind: 'filter-button-ready' },
+      panelsTimeout,
+      'restored filter interactive',
+    );
   }
-  const progress = await untilDom(page, { kind: 'text', selector: viewedProgress, pattern: `^${viewed}${viewedProgressTotal}` }, panelsTimeout, `${step} viewed count`);
+  const progress = await untilDom(
+    page,
+    {
+      kind: 'text',
+      selector: viewedProgress,
+      pattern: `^${viewed}${viewedProgressTotal}`,
+    },
+    panelsTimeout,
+    `${step} viewed count`,
+  );
   const files = Number(/ of (\d+) files/.exec(progress)?.[1]);
   // Loading regions can appear after the filter becomes interactive.
   const selector = restored
     ? `html:not(:has(${diffRegionSelector}[aria-label^="Loading "])) ${diffRegionSelector}`
     : diffRegionSelector;
-  await untilDom(page, { kind: 'count', selector, count: files }, panelsTimeout, `${step} file panels`);
+  await untilDom(
+    page,
+    { kind: 'count', selector, count: files },
+    panelsTimeout,
+    `${step} file panels`,
+  );
 }
 
-async function recordChurn(page: Page, step: LiveStep, run: keyof ChurnSamples): Promise<void> {
+async function recordChurn(
+  page: Page,
+  step: LiveStep,
+  run: keyof ChurnSamples,
+): Promise<void> {
   noteChurn(step, run, await page.evaluate(() => window.__diffseekTrace.readChurn()));
 }
 
@@ -440,8 +554,18 @@ function recordSample(sample: LivePerfSample): LivePerfSample {
 
 /** Every generated file has its viewed state, and no auto-view batch is running. */
 async function untilGenerated(page: Page, viewed: 'true' | 'false'): Promise<void> {
-  await untilDom(page, { kind: 'attr', selector: generatedCounter, name: 'aria-pressed', value: viewed }, viewedBatchTimeout, `generated files viewed=${viewed}`);
-  await untilDom(page, { kind: 'absent', selector: `${generatedToggle}:disabled` }, viewedBatchTimeout, 'generated row enabled');
+  await untilDom(
+    page,
+    { kind: 'attr', selector: generatedCounter, name: 'aria-pressed', value: viewed },
+    viewedBatchTimeout,
+    `generated files viewed=${viewed}`,
+  );
+  await untilDom(
+    page,
+    { kind: 'absent', selector: `${generatedToggle}:disabled` },
+    viewedBatchTimeout,
+    'generated row enabled',
+  );
 }
 
 /**
@@ -451,7 +575,9 @@ async function untilGenerated(page: Page, viewed: 'true' | 'false'): Promise<voi
  */
 async function excludeFirstValues(page: Page): Promise<ReviewState> {
   await openFilterMenu(page);
-  const toggles = ['owners', 'groups', 'languages'].map((facet) => `[data-filter-kind="${facet}"]`);
+  const toggles = ['owners', 'groups', 'languages'].map(
+    (facet) => `[data-filter-kind="${facet}"]`,
+  );
   // The viewed row cycles shown (true), hidden now (false), and always hidden (mixed).
   const viewed = await page.locator(viewedToggle).getAttribute('aria-checked');
   const viewedClicks = viewed === 'false' ? 2 : Number(viewed === 'mixed');
@@ -461,16 +587,33 @@ async function excludeFirstValues(page: Page): Promise<ReviewState> {
     await page.locator(toggle).first().click({ timeout: stepTimeout });
     await untilPass(page, before.reconciles, stepTimeout, `${toggle} reconcile`);
   }
-  await untilDom(page, { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' }, stepTimeout, 'viewed files shown');
-  await untilDom(page, { kind: 'tree-hidden' }, panelsTimeout, 'every filtered file hidden in the tree');
+  await untilDom(
+    page,
+    { kind: 'attr', selector: viewedToggle, name: 'aria-checked', value: 'true' },
+    stepTimeout,
+    'viewed files shown',
+  );
+  await untilDom(
+    page,
+    { kind: 'tree-hidden' },
+    panelsTimeout,
+    'every filtered file hidden in the tree',
+  );
   const alignment = await page.evaluate((selector) => {
     const panels = [...document.querySelectorAll<HTMLElement>(selector)];
-    const first = panels.findIndex((panel) => panel.dataset.diffseekFilteredOut !== 'true');
+    const first = panels.findIndex(
+      (panel) => panel.dataset.diffseekFilteredOut !== 'true',
+    );
     const visible = panels[first];
     const list = visible?.parentElement?.parentElement;
     return {
-      hiddenLeading: panels.slice(0, first).some((panel) => panel.dataset.diffseekFilteredOut === 'true'),
-      topDelta: visible && list ? visible.getBoundingClientRect().top - list.getBoundingClientRect().top : NaN,
+      hiddenLeading: panels
+        .slice(0, first)
+        .some((panel) => panel.dataset.diffseekFilteredOut === 'true'),
+      topDelta:
+        visible && list
+          ? visible.getBoundingClientRect().top - list.getBoundingClientRect().top
+          : NaN,
     };
   }, diffRegionSelector);
   expect(alignment.hiddenLeading).toBe(true);
@@ -484,14 +627,28 @@ type ReviewState = { menu: string[]; tree: string[]; hidden: string[] };
 async function reviewState(page: Page): Promise<ReviewState> {
   await openFilterMenu(page);
   return page.evaluate(() => ({
-    menu: [...document.querySelectorAll('[data-diffseek="filters"] [data-filter-kind]')].map((item) =>
-      ['data-filter-kind', 'data-filter-value', 'aria-checked'].map((name) => item.getAttribute(name)).join(':'),
+    menu: [
+      ...document.querySelectorAll('[data-diffseek="filters"] [data-filter-kind]'),
+    ].map((item) =>
+      ['data-filter-kind', 'data-filter-value', 'aria-checked']
+        .map((name) => item.getAttribute(name))
+        .join(':'),
     ),
-    tree: [...document.querySelectorAll<HTMLElement>('[role="tree"][aria-label="File Tree"] [role="treeitem"]')].map(
-      (item) => [item.id, item.dataset.diffseekFilteredOut === 'true' ? 'hidden' : 'shown', item.getAttribute('aria-expanded')].join(':'),
+    tree: [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="tree"][aria-label="File Tree"] [role="treeitem"]',
+      ),
+    ].map((item) =>
+      [
+        item.id,
+        item.dataset.diffseekFilteredOut === 'true' ? 'hidden' : 'shown',
+        item.getAttribute('aria-expanded'),
+      ].join(':'),
     ),
     hidden: [
-      ...document.querySelectorAll<HTMLElement>('[role="tree"][aria-label="File Tree"] [role="treeitem"]:not([aria-expanded])'),
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="tree"][aria-label="File Tree"] [role="treeitem"]:not([aria-expanded])',
+      ),
     ]
       .filter((item) => item.dataset.diffseekFilteredOut === 'true')
       .map((item) => item.id),
@@ -510,14 +667,23 @@ async function runToggle(page: Page): Promise<RedrawCounts> {
     const { signal } = listeners;
     const result = new Promise<GithubChurn>((finish) => {
       const start = (event: MouseEvent) => {
-        if (!event.isTrusted || !(event.target instanceof Element) || !event.target.closest(selector)) return;
+        if (
+          !event.isTrusted ||
+          !(event.target instanceof Element) ||
+          !event.target.closest(selector)
+        )
+          return;
         document.removeEventListener('click', start, true);
         trace.resetChurn();
-        document.addEventListener('diffseek-reconciled', () => {
-          if (document.documentElement.dataset.diffseekFiltered !== 'true') return;
-          finish(trace.readChurn());
-          listeners.abort();
-        }, { signal });
+        document.addEventListener(
+          'diffseek-reconciled',
+          () => {
+            if (document.documentElement.dataset.diffseekFiltered !== 'true') return;
+            finish(trace.readChurn());
+            listeners.abort();
+          },
+          { signal },
+        );
       };
       document.addEventListener('click', start, { capture: true, signal });
     });
@@ -525,7 +691,11 @@ async function runToggle(page: Page): Promise<RedrawCounts> {
   }, viewedToggle);
   try {
     const [churn] = await Promise.all([
-      guard(watch.evaluate(({ result }) => result), stepTimeout, 'viewed filter applied'),
+      guard(
+        watch.evaluate(({ result }) => result),
+        stepTimeout,
+        'viewed filter applied',
+      ),
       page.locator(viewedToggle).click({ timeout: stepTimeout }),
     ]);
     noteChurn('toggle-filter', 'extension', churn);
@@ -581,10 +751,20 @@ async function showConversation(page: Page): Promise<void> {
   // GitHub now labels this tab Overview; older pages say Conversation.
   const tab = /^(Overview|Conversation)/;
   const conversation = page.getByRole('link', { name: tab });
-  await untilDom(page, { kind: 'link-text', pattern: tab.source }, stepTimeout, `Overview link missing at ${page.url()}`);
+  await untilDom(
+    page,
+    { kind: 'link-text', pattern: tab.source },
+    stepTimeout,
+    `Overview link missing at ${page.url()}`,
+  );
   await conversation.first().click({ timeout: stepTimeout });
   await page.waitForURL(/\/pull\/\d+(?:[?#].*)?$/, { timeout: stepTimeout });
-  await untilDom(page, { kind: 'absent', selector: filesViewMarks }, stepTimeout, 'files view gone');
+  await untilDom(
+    page,
+    { kind: 'absent', selector: filesViewMarks },
+    stepTimeout,
+    'files view gone',
+  );
 }
 
 async function showPullList(page: Page): Promise<void> {
@@ -592,7 +772,12 @@ async function showPullList(page: Page): Promise<void> {
   const pulls = new URL(livePrUrl).pathname.replace(/\/pull\/\d+\/changes$/, '/pulls');
   await page.locator(`a[href="${pulls}"]`).first().click({ timeout: stepTimeout });
   await page.waitForURL(/\/pulls(?:[?#].*)?$/, { timeout: stepTimeout });
-  await untilDom(page, { kind: 'absent', selector: filesViewMarks }, stepTimeout, 'files view gone');
+  await untilDom(
+    page,
+    { kind: 'absent', selector: filesViewMarks },
+    stepTimeout,
+    'files view gone',
+  );
 }
 
 /** A click in the list, so the browser cannot restore the page from history. */
@@ -604,7 +789,15 @@ async function openPullFromList(page: Page): Promise<void> {
 }
 
 async function showFiles(page: Page): Promise<void> {
-  await untilDom(page, { kind: 'present', selector: '#prs-files-anchor-tab, a[href*="/changes"], a[href$="/files"]' }, stepTimeout, `Files changed link missing at ${page.url()}`);
+  await untilDom(
+    page,
+    {
+      kind: 'present',
+      selector: '#prs-files-anchor-tab, a[href*="/changes"], a[href$="/files"]',
+    },
+    stepTimeout,
+    `Files changed link missing at ${page.url()}`,
+  );
   const anchored = page.locator('#prs-files-anchor-tab');
   const files =
     (await anchored.count()) > 0
@@ -629,8 +822,17 @@ function resetChurn(page: Page): Promise<void> {
   return page.evaluate(() => window.__diffseekTrace.resetChurn());
 }
 
-function untilPass(page: Page, before: number, timeout: number, message: string): Promise<void> {
-  return guard(page.evaluate((count) => window.__diffseekTrace.untilPass(count), before), timeout, message);
+function untilPass(
+  page: Page,
+  before: number,
+  timeout: number,
+  message: string,
+): Promise<void> {
+  return guard(
+    page.evaluate((count) => window.__diffseekTrace.untilPass(count), before),
+    timeout,
+    message,
+  );
 }
 
 function subtractCounts(after: RedrawCounts, before: RedrawCounts): RedrawCounts {
@@ -657,8 +859,18 @@ async function assertAuthenticatedReview(page: Page): Promise<void> {
     'GitHub session from DIFFSEEK_GITHUB_STORAGE_STATE is not authenticated',
   ).toBe(false);
   await page.waitForURL(/\/changes(\?|$)/, { timeout: stepTimeout });
-  await untilDom(page, { kind: 'present', selector: '[data-diffseek-viewed-action]' }, panelsTimeout, 'first DiffSeek control');
-  await untilDom(page, { kind: 'filter-button-ready' }, stepTimeout, 'Filter options button interactive');
+  await untilDom(
+    page,
+    { kind: 'present', selector: '[data-diffseek-viewed-action]' },
+    panelsTimeout,
+    'first DiffSeek control',
+  );
+  await untilDom(
+    page,
+    { kind: 'filter-button-ready' },
+    stepTimeout,
+    'Filter options button interactive',
+  );
 }
 
 async function openFilterMenu(page: Page, guardMs = stepTimeout): Promise<number> {
@@ -669,11 +881,21 @@ async function openFilterMenu(page: Page, guardMs = stepTimeout): Promise<number
   const button = page.getByRole('button', { name: 'Filter options' });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await dismissCompactLinePopover(page);
-    await untilDom(page, { kind: 'filter-button-ready' }, guardMs, 'Filter options button interactive');
+    await untilDom(
+      page,
+      { kind: 'filter-button-ready' },
+      guardMs,
+      'Filter options button interactive',
+    );
     await measureFilterClick(page);
     await button.click({ timeout: stepTimeout });
     // Re-click only on an event: GitHub replaced the button under the click.
-    const outcome = await untilDom(page, { kind: 'filter-menu-or-replaced' }, stepTimeout, 'Filter menu did not open');
+    const outcome = await untilDom(
+      page,
+      { kind: 'filter-menu-or-replaced' },
+      stepTimeout,
+      'Filter menu did not open',
+    );
     if (outcome !== 'replaced') return Number((Number(outcome) / 1000).toFixed(3));
   }
   throw new Error('Filter options button kept being replaced');
@@ -682,7 +904,12 @@ async function openFilterMenu(page: Page, guardMs = stepTimeout): Promise<number
 async function closeFilterMenu(page: Page): Promise<void> {
   if ((await page.locator('[data-diffseek="filters"]').count()) === 0) return;
   await page.keyboard.press('Escape');
-  await untilDom(page, { kind: 'absent', selector: '[data-diffseek="filters"]' }, stepTimeout, 'filter menu closed');
+  await untilDom(
+    page,
+    { kind: 'absent', selector: '[data-diffseek="filters"]' },
+    stepTimeout,
+    'filter menu closed',
+  );
 }
 
 async function dismissCompactLinePopover(page: Page): Promise<void> {
@@ -759,7 +986,11 @@ async function clearViewedFiles(page: Page, retries = 1): Promise<void> {
     waitForUnmarks(page, viewed, viewedBatchTimeout),
     untilDom(
       page,
-      { kind: 'text', selector: snackbar, pattern: `^(${success}|Couldn't unmark files\\. Try again\\.)$` },
+      {
+        kind: 'text',
+        selector: snackbar,
+        pattern: `^(${success}|Couldn't unmark files\\. Try again\\.)$`,
+      },
       viewedBatchTimeout,
       'Viewed-state reset needs the unmark result',
     ).then((outcome) => {

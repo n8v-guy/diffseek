@@ -39,16 +39,17 @@ function bucketActionPaths(bucket: CountBucket): string[] {
 export type ViewedScope = { counted: number; viewedCount: number; paths: string[] };
 
 export function viewedScope(bucket: CountBucket): ViewedScope {
-  return { counted: bucket.counted, viewedCount: bucket.viewed, paths: bucketActionPaths(bucket) };
+  return {
+    counted: bucket.counted,
+    viewedCount: bucket.viewed,
+    paths: bucketActionPaths(bucket),
+  };
 }
 
 /** Tree folders: markable files that pass every filter except Viewed's hiding. */
-export function includeCountedFiles(
-  filters: FilterState,
-): (file: FileRecord) => boolean {
+export function includeCountedFiles(filters: FilterState): (file: FileRecord) => boolean {
   const counted = filtersIgnoringHides(filters, ['viewed']);
-  return (file) =>
-    file.capabilities.viewed && matchesFacets(file.labels, counted);
+  return (file) => file.capabilities.viewed && matchesFacets(file.labels, counted);
 }
 
 export function fileViewedLabel(viewed: boolean): string {

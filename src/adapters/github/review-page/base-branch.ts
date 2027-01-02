@@ -22,7 +22,9 @@ function defaultBranch(root: Document, review: ReviewRef): string | undefined {
   const same = (left: unknown, right: string) =>
     typeof left === 'string' && left.toLowerCase() === right.toLowerCase();
   let found: string | undefined;
-  for (const script of root.querySelectorAll('script[data-target="react-app.embeddedData"]')) {
+  for (const script of root.querySelectorAll(
+    'script[data-target="react-app.embeddedData"]',
+  )) {
     try {
       JSON.parse(script.textContent, (_key, value: unknown) => {
         if (

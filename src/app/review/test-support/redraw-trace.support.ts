@@ -42,8 +42,17 @@ declare global {
 /** Serialized by Playwright and installed before either GitHub or the extension runs. */
 export function installReviewTrace(): ReviewTrace {
   const events = new EventTarget();
-  const selectors = { treeRows: '[role="treeitem"]', panels: '[role="region"][id^="diff-"]' };
-  const churn = { mutations: 0, treeRowsRemoved: 0, panelsRemoved: 0, treeRowsReadded: 0, panelsReadded: 0 };
+  const selectors = {
+    treeRows: '[role="treeitem"]',
+    panels: '[role="region"][id^="diff-"]',
+  };
+  const churn = {
+    mutations: 0,
+    treeRowsRemoved: 0,
+    panelsRemoved: 0,
+    treeRowsReadded: 0,
+    panelsReadded: 0,
+  };
   const churnGone = { treeRows: new Set<string>(), panels: new Set<string>() };
   const hotSettleMs = 500;
   const readdWindowMs = 100;
@@ -72,10 +81,17 @@ export function installReviewTrace(): ReviewTrace {
     const removed = new Set<string>();
     for (const record of records) {
       if (record.type !== 'childList') continue;
-      for (const [nodes, ids] of [[record.addedNodes, added], [record.removedNodes, removed]] as const) {
+      for (const [nodes, ids] of [
+        [record.addedNodes, added],
+        [record.removedNodes, removed],
+      ] as const) {
         for (const node of nodes) {
           if (!(node instanceof Element)) continue;
-          if (scopeToReview && node.matches('[role="menu"], [role="menuitem"], [role="menuitemcheckbox"]')) continue;
+          if (
+            scopeToReview &&
+            node.matches('[role="menu"], [role="menuitem"], [role="menuitemcheckbox"]')
+          )
+            continue;
           if (node.matches(selector)) ids.add(node.id);
           for (const row of node.querySelectorAll(selector)) ids.add(row.id);
         }
@@ -85,12 +101,22 @@ export function installReviewTrace(): ReviewTrace {
   }
 
   function countMutations(records: MutationRecord[]) {
-    return records.reduce((count, record) => count + (record.type === 'childList'
-      ? record.addedNodes.length + record.removedNodes.length
-      : 1), 0);
+    return records.reduce(
+      (count, record) =>
+        count +
+        (record.type === 'childList'
+          ? record.addedNodes.length + record.removedNodes.length
+          : 1),
+      0,
+    );
   }
 
-  function countRedraws(rows: ReturnType<typeof ledger>, records: MutationRecord[], selector: string, now: number) {
+  function countRedraws(
+    rows: ReturnType<typeof ledger>,
+    records: MutationRecord[],
+    selector: string,
+    now: number,
+  ) {
     const { added, removed } = rowIds(records, selector, true);
     rows.removed += removed.size;
     let rebuilt = 0;
@@ -126,9 +152,12 @@ export function installReviewTrace(): ReviewTrace {
 
   const redrawObserver = new MutationObserver((records) => {
     if (writeDepth > 0) {
-      domMutations += countMutations(records.filter((record) =>
-        record.target !== document.documentElement || record.type === 'attributes',
-      ));
+      domMutations += countMutations(
+        records.filter(
+          (record) =>
+            record.target !== document.documentElement || record.type === 'attributes',
+        ),
+      );
     }
     const now = Date.now();
     countRedraws(tree, records, selectors.treeRows, now);
@@ -149,34 +178,53 @@ export function installReviewTrace(): ReviewTrace {
     }
   }
   const churnObserver = new MutationObserver(countChurn);
-  churnObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  churnObserver.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
 
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
-  document.addEventListener('diffseek-test-session', () => {
-    firstRenderEpoch = 0;
-    if (started) return;
-    started = true;
-    redrawObserver.observe(document.documentElement, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: visibilityAttributes,
-    });
-  }, options);
-  document.addEventListener('diffseek-test-writes', () => {
-    // Match the synchronous write window through observer delivery.
-    writeDepth += 1;
-    queueMicrotask(() => { writeDepth -= 1; });
-  }, options);
-  document.addEventListener('diffseek-reconciled', (event) => {
-    if (!(event instanceof CustomEvent) || typeof event.detail !== 'number') return;
-    reconciles += 1;
-    if (!firstRenderEpoch && document.querySelector('[data-diffseek-viewed-action]')) {
-      firstRenderEpoch = event.detail;
-    }
-    events.dispatchEvent(new Event('change'));
-  }, options);
+  document.addEventListener(
+    'diffseek-test-session',
+    () => {
+      firstRenderEpoch = 0;
+      if (started) return;
+      started = true;
+      redrawObserver.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: visibilityAttributes,
+      });
+    },
+    options,
+  );
+  document.addEventListener(
+    'diffseek-test-writes',
+    () => {
+      // Match the synchronous write window through observer delivery.
+      writeDepth += 1;
+      queueMicrotask(() => {
+        writeDepth -= 1;
+      });
+    },
+    options,
+  );
+  document.addEventListener(
+    'diffseek-reconciled',
+    (event) => {
+      if (!(event instanceof CustomEvent) || typeof event.detail !== 'number') return;
+      reconciles += 1;
+      if (!firstRenderEpoch && document.querySelector('[data-diffseek-viewed-action]')) {
+        firstRenderEpoch = event.detail;
+      }
+      events.dispatchEvent(new Event('change'));
+    },
+    options,
+  );
 
   function until(ready: () => boolean): Promise<void> {
     if (ready()) return Promise.resolve();
@@ -216,7 +264,8 @@ export function installReviewTrace(): ReviewTrace {
       panels = ledger();
     },
     untilPass: (before: number) => until(() => reconciles > before),
-    untilRowsReturn: () => until(() => tree.pendingReturn.size === 0 && panels.pendingReturn.size === 0),
+    untilRowsReturn: () =>
+      until(() => tree.pendingReturn.size === 0 && panels.pendingReturn.size === 0),
     settleRows() {
       const now = Date.now();
       for (const rows of [tree, panels]) {

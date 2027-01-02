@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { readCache, writeCache } from '@diffseek/browser';
-import type { MetadataSearchResult, RawFileRequest, RawFileResult } from '@diffseek/github';
+import type {
+  MetadataSearchResult,
+  RawFileRequest,
+  RawFileResult,
+} from '@diffseek/github';
 
 import {
   defaultMetadataTtlMs,
@@ -71,16 +75,24 @@ describe('cold read', () => {
     const request = raw();
     const search = searching();
 
-    const result = await refresh(1, ['apps/web/main.ts', 'apps/lib/a.ts'], 1_000, request, search);
+    const result = await refresh(
+      1,
+      ['apps/web/main.ts', 'apps/lib/a.ts'],
+      1_000,
+      request,
+      search,
+    );
 
     expect(search).toHaveBeenCalledExactlyOnceWith({ repo: 'owner/repo' });
     expect(requested(request)).toHaveLength(4);
-    expect(requested(request)).toEqual(expect.arrayContaining([
-      '.github/CODEOWNERS',
-      '.gitattributes',
-      'apps/.gitattributes',
-      'apps/web/.gitattributes',
-    ]));
+    expect(requested(request)).toEqual(
+      expect.arrayContaining([
+        '.github/CODEOWNERS',
+        '.gitattributes',
+        'apps/.gitattributes',
+        'apps/web/.gitattributes',
+      ]),
+    );
     expect(request.mock.calls.every(([input]) => input.ref === 'HEAD')).toBe(true);
     expect(result.metadata).toEqual({
       codeowners: '* @github',
@@ -100,7 +112,11 @@ describe('cold read', () => {
     const none = await commit(await refresh(1, ['a.ts'], 0, request, searching([])));
 
     expect(request).not.toHaveBeenCalled();
-    expect(none.metadata).toEqual({ codeowners: '', attributes: '', nestedAttributes: {} });
+    expect(none.metadata).toEqual({
+      codeowners: '',
+      attributes: '',
+      nestedAttributes: {},
+    });
     expect(none.cache.files).toEqual({});
 
     const search = searching();
@@ -112,19 +128,30 @@ describe('cold read', () => {
 
   it('picks CODEOWNERS from the search results by precedence', async () => {
     const request = raw();
-    const results = indexed.filter(({ path }) => path.endsWith('CODEOWNERS') && path !== '.github/CODEOWNERS');
+    const results = indexed.filter(
+      ({ path }) => path.endsWith('CODEOWNERS') && path !== '.github/CODEOWNERS',
+    );
 
     await refresh(1, ['a.ts'], 0, request, searching(results));
     expect(requested(request)).toEqual(['CODEOWNERS']);
   });
 
   it('falls back to bounded spot-checks when search is unusable', async () => {
-    const request = raw({ 'docs/CODEOWNERS': '* @docs', '.gitattributes': '*.ts group=Code' });
+    const request = raw({
+      'docs/CODEOWNERS': '* @docs',
+      '.gitattributes': '*.ts group=Code',
+    });
     const search = vi.fn(async () => {
       throw new Error('Metadata search is unavailable');
     });
 
-    const result = await refresh(1, ['apps/web/main.ts', 'tools/x.js'], 0, request, search);
+    const result = await refresh(
+      1,
+      ['apps/web/main.ts', 'tools/x.js'],
+      0,
+      request,
+      search,
+    );
 
     expect(requested(request)).toEqual([
       '.gitattributes',
@@ -201,7 +228,9 @@ describe('non-default base', () => {
     const result = await read(request, search);
 
     expect(search).not.toHaveBeenCalled();
-    expect(new Set(request.mock.calls.map(([input]) => input.ref))).toEqual(new Set(['release']));
+    expect(new Set(request.mock.calls.map(([input]) => input.ref))).toEqual(
+      new Set(['release']),
+    );
     expect(result.metadata).toEqual({
       codeowners: '* @release',
       attributes: '*.ts group=Release',
@@ -229,10 +258,18 @@ describe('warm and hot reads', () => {
 
     const request = raw();
     const search = searching();
-    expect(await readImmediateMetadata(repository)).toMatchObject({ codeowners: '* @github' });
-    for (const [pull, streamed] of [[1, paths], [1, [...paths, 'apps/web/more.ts', 'x/y.ts']], [2, paths]] as const) {
+    expect(await readImmediateMetadata(repository)).toMatchObject({
+      codeowners: '* @github',
+    });
+    for (const [pull, streamed] of [
+      [1, paths],
+      [1, [...paths, 'apps/web/more.ts', 'x/y.ts']],
+      [2, paths],
+    ] as const) {
       const result = await refresh(pull, [...streamed], day - 1, request, search);
-      expect(result.metadata.nestedAttributes).toMatchObject({ 'apps/web': '*.json linguist-generated=false' });
+      expect(result.metadata.nestedAttributes).toMatchObject({
+        'apps/web': '*.json linguist-generated=false',
+      });
       await commit(result);
     }
     expect(search).not.toHaveBeenCalled();
@@ -244,7 +281,13 @@ describe('warm and hot reads', () => {
 
     const request = raw();
     const search = searching();
-    const result = await refresh(1, ['apps/web/main.ts', 'tools/run.js'], 1, request, search);
+    const result = await refresh(
+      1,
+      ['apps/web/main.ts', 'tools/run.js'],
+      1,
+      request,
+      search,
+    );
 
     expect(requested(request)).toEqual(['tools/.gitattributes']);
     expect(search).not.toHaveBeenCalled();
@@ -254,13 +297,19 @@ describe('warm and hot reads', () => {
 
     await commit(result);
     request.mockClear();
-    expect((await refresh(1, ['tools/run.js', 'apps/x.ts'], 2, request, search)).changed).toBe(false);
+    expect(
+      (await refresh(1, ['tools/run.js', 'apps/x.ts'], 2, request, search)).changed,
+    ).toBe(false);
     expect(request).not.toHaveBeenCalled();
   });
 
   it('ignore a cache from the previous version and search once', async () => {
     await fakeBrowser.storage.local.set({
-      'diffseek:metadata:owner/repo': { version: 2, codeowners: '* @old', attributes: '' },
+      'diffseek:metadata:owner/repo': {
+        version: 2,
+        codeowners: '* @old',
+        attributes: '',
+      },
     });
     expect(await readImmediateMetadata(repository)).toMatchObject({ codeowners: '' });
     const search = searching();
@@ -270,7 +319,9 @@ describe('warm and hot reads', () => {
   });
 
   it('returns empty metadata when storage is unavailable', async () => {
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(new Error('unavailable'));
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(
+      new Error('unavailable'),
+    );
     expect(await readImmediateMetadata(repository)).toEqual({
       codeowners: '',
       attributes: '',
@@ -286,7 +337,14 @@ describe('refresh policy', () => {
     await commit(await refresh(1, paths, 1_000, raw()));
 
     const early = searching();
-    const fresh = await refresh(1, paths, 1_000 + defaultMetadataTtlMs - 1, raw(), early, true);
+    const fresh = await refresh(
+      1,
+      paths,
+      1_000 + defaultMetadataTtlMs - 1,
+      raw(),
+      early,
+      true,
+    );
     expect(early).not.toHaveBeenCalled();
     expect(fresh.due).toBe(false);
 
@@ -297,7 +355,14 @@ describe('refresh policy', () => {
     expect(served.cache.refreshedAt).toBe(1_000);
 
     const due = searching();
-    const result = await refresh(1, paths, 1_000 + defaultMetadataTtlMs, raw(), due, true);
+    const result = await refresh(
+      1,
+      paths,
+      1_000 + defaultMetadataTtlMs,
+      raw(),
+      due,
+      true,
+    );
     expect(due).toHaveBeenCalledOnce();
     expect(result.due).toBe(false);
     expect(result.cache).toMatchObject({ refreshedAt: 1_000 + defaultMetadataTtlMs });
@@ -324,7 +389,14 @@ describe('refresh policy', () => {
     expect(failing).not.toHaveBeenCalled();
     expect(quiet.due).toBe(true);
 
-    const result = await refresh(2, paths, 1_000 + defaultMetadataTtlMs, request, failing, true);
+    const result = await refresh(
+      2,
+      paths,
+      1_000 + defaultMetadataTtlMs,
+      request,
+      failing,
+      true,
+    );
 
     expect(failing).toHaveBeenCalledOnce();
     expect(request).not.toHaveBeenCalled();
@@ -333,7 +405,9 @@ describe('refresh policy', () => {
     expect(result.due).toBe(true);
     expect(result.cache.refreshedAt).toBe(1_000);
     expect(Object.keys(result.cache.files)).toHaveLength(indexed.length);
-    expect(result.metadata.nestedAttributes).toMatchObject({ 'apps/web': '*.json linguist-generated=false' });
+    expect(result.metadata.nestedAttributes).toMatchObject({
+      'apps/web': '*.json linguist-generated=false',
+    });
   });
 
   it('keeps a cached none, without probing, when a due search fails', async () => {
@@ -343,7 +417,14 @@ describe('refresh policy', () => {
     });
     const request = raw();
 
-    const result = await refresh(2, paths, 1_000 + defaultMetadataTtlMs, request, failing, true);
+    const result = await refresh(
+      2,
+      paths,
+      1_000 + defaultMetadataTtlMs,
+      request,
+      failing,
+      true,
+    );
 
     expect(request).not.toHaveBeenCalled();
     expect(result.failed).toBe(true);
@@ -358,7 +439,9 @@ describe('refresh policy', () => {
     const search = searching(
       indexed
         .filter(({ path }) => path !== 'apps/web/.gitattributes')
-        .map((file) => (file.path === 'apps/.gitattributes' ? { ...file, blob: 'g1b' } : file)),
+        .map((file) =>
+          file.path === 'apps/.gitattributes' ? { ...file, blob: 'g1b' } : file,
+        ),
     );
     const result = await refresh(
       2,
@@ -370,21 +453,36 @@ describe('refresh policy', () => {
     );
 
     expect(requested(request)).toEqual(['apps/.gitattributes']);
-    expect(result.metadata.nestedAttributes).toEqual({ apps: '*.json group=New', tools: '*.js group=Tools' });
+    expect(result.metadata.nestedAttributes).toEqual({
+      apps: '*.json group=New',
+      tools: '*.js group=Tools',
+    });
     expect(result.cache.files).not.toHaveProperty(['apps/web/.gitattributes']);
-    expect(result.cache.files['apps/.gitattributes']).toEqual({ blob: 'g1b', text: '*.json group=New' });
+    expect(result.cache.files['apps/.gitattributes']).toEqual({
+      blob: 'g1b',
+      text: '*.json group=New',
+    });
   });
 });
 
 describe('pull request side', () => {
-  const diff = ['apps/web/main.ts', 'apps/.gitattributes', 'CODEOWNERS', 'tools/.gitattributes'];
+  const diff = [
+    'apps/web/main.ts',
+    'apps/.gitattributes',
+    'CODEOWNERS',
+    'tools/.gitattributes',
+  ];
 
   it('makes no request when the diff holds no metadata file', async () => {
     const base = await refresh(1, ['apps/web/main.ts'], 0, raw());
     const request = raw();
     const resolveHead = vi.fn(async () => head);
 
-    const result = await readPullMetadata({ ...repository, pull: 1, paths: ['apps/web/main.ts'] }, base, { request, resolveHead });
+    const result = await readPullMetadata(
+      { ...repository, pull: 1, paths: ['apps/web/main.ts'] },
+      base,
+      { request, resolveHead },
+    );
 
     expect(result.metadata).toBe(base.metadata);
     expect(result.changed).toBe(false);
@@ -394,7 +492,9 @@ describe('pull request side', () => {
 
   it('reads only the diff-included metadata files at the head and overrides the default', async () => {
     const base = await refresh(1, diff, 0, raw());
-    expect(base.metadata.nestedAttributes).toMatchObject({ apps: '*.json linguist-generated=true' });
+    expect(base.metadata.nestedAttributes).toMatchObject({
+      apps: '*.json linguist-generated=true',
+    });
     const request = raw({
       'apps/.gitattributes': '*.json group=Changed',
       CODEOWNERS: '* @changed',
@@ -421,13 +521,25 @@ describe('pull request side', () => {
     expect(result.cache.overlays['1']).toEqual({
       oid: head,
       refreshedAt: 0,
-      files: { 'apps/.gitattributes': '*.json group=Changed', CODEOWNERS: '* @changed', 'tools/.gitattributes': null },
+      files: {
+        'apps/.gitattributes': '*.json group=Changed',
+        CODEOWNERS: '* @changed',
+        'tools/.gitattributes': null,
+      },
     });
-    expect(base.metadata.nestedAttributes).toMatchObject({ apps: '*.json linguist-generated=true' });
+    expect(base.metadata.nestedAttributes).toMatchObject({
+      apps: '*.json linguist-generated=true',
+    });
   });
 
   it('applies a CODEOWNERS added or a rule deleted by the pull request', async () => {
-    const base = await refresh(1, ['apps/web/main.ts'], 0, raw(), searching(indexed.slice(1)));
+    const base = await refresh(
+      1,
+      ['apps/web/main.ts'],
+      0,
+      raw(),
+      searching(indexed.slice(1)),
+    );
     expect(base.metadata.codeowners).toBe('* @root');
     const added = await readPullMetadata(
       { ...repository, pull: 1, paths: ['.github/CODEOWNERS'] },
@@ -441,7 +553,9 @@ describe('pull request side', () => {
       base,
       { request: raw({}), resolveHead: async () => head },
     );
-    expect(deleted.metadata.nestedAttributes).toEqual({ apps: '*.json linguist-generated=true' });
+    expect(deleted.metadata.nestedAttributes).toEqual({
+      apps: '*.json linguist-generated=true',
+    });
   });
 
   it('reads the next known CODEOWNERS from HEAD when the pull deletes the chosen one', async () => {
@@ -465,14 +579,22 @@ describe('pull request side', () => {
 
   describe('on warm and hot loads', () => {
     const paths = ['apps/web/main.ts', 'apps/.gitattributes', 'CODEOWNERS'];
-    const overlayTexts = { 'apps/.gitattributes': '*.json group=Changed', CODEOWNERS: '* @changed' };
+    const overlayTexts = {
+      'apps/.gitattributes': '*.json group=Changed',
+      CODEOWNERS: '* @changed',
+    };
 
-    async function load(pull: number, diffPaths: string[], now: number, deps: {
-      request: ReturnType<typeof raw>;
-      search: ReturnType<typeof searching>;
-      resolveHead: () => Promise<string>;
-      revalidate?: boolean;
-    }) {
+    async function load(
+      pull: number,
+      diffPaths: string[],
+      now: number,
+      deps: {
+        request: ReturnType<typeof raw>;
+        search: ReturnType<typeof searching>;
+        resolveHead: () => Promise<string>;
+        revalidate?: boolean;
+      },
+    ) {
       const base = await commit(
         await refresh(pull, diffPaths, now, deps.request, deps.search, deps.revalidate),
       );
@@ -486,9 +608,15 @@ describe('pull request side', () => {
 
     it('make no request of any kind once the overlay is stored', async () => {
       const resolveHead = vi.fn(async () => head);
-      const cold = await load(1, paths, 0, { request: raw({ ...texts, ...overlayTexts }), search: searching(), resolveHead });
+      const cold = await load(1, paths, 0, {
+        request: raw({ ...texts, ...overlayTexts }),
+        search: searching(),
+        resolveHead,
+      });
       expect(resolveHead).toHaveBeenCalledOnce();
-      expect(cold.metadata.nestedAttributes).toMatchObject({ apps: '*.json group=Changed' });
+      expect(cold.metadata.nestedAttributes).toMatchObject({
+        apps: '*.json group=Changed',
+      });
 
       resolveHead.mockClear();
       const request = raw();
@@ -505,23 +633,39 @@ describe('pull request side', () => {
 
     it('confirms the head before reading a newly streamed metadata path', async () => {
       const resolveHead = vi.fn(async () => head);
-      await load(1, paths, 0, { request: raw({ ...texts, ...overlayTexts }), search: searching(), resolveHead });
+      await load(1, paths, 0, {
+        request: raw({ ...texts, ...overlayTexts }),
+        search: searching(),
+        resolveHead,
+      });
       resolveHead.mockClear();
       const request = raw({ 'tools/.gitattributes': '*.js group=Changed' });
 
-      const streamed = await load(1, [...paths, 'tools/.gitattributes'], 1, { request, search: searching(), resolveHead });
+      const streamed = await load(1, [...paths, 'tools/.gitattributes'], 1, {
+        request,
+        search: searching(),
+        resolveHead,
+      });
 
       expect(resolveHead).toHaveBeenCalledOnce();
-      expect(request.mock.calls.filter(([input]) => input.ref === head).map(([input]) => input.path)).toEqual([
-        'tools/.gitattributes',
-      ]);
-      expect(streamed.cache.overlays['1']?.files).toMatchObject({ 'tools/.gitattributes': '*.js group=Changed' });
+      expect(
+        request.mock.calls
+          .filter(([input]) => input.ref === head)
+          .map(([input]) => input.path),
+      ).toEqual(['tools/.gitattributes']);
+      expect(streamed.cache.overlays['1']?.files).toMatchObject({
+        'tools/.gitattributes': '*.js group=Changed',
+      });
       expect(streamed.cache.overlays['1']?.refreshedAt).toBe(0);
     });
 
     it('serves a pull copy for two days and rereads it only when asked', async () => {
       const resolveHead = vi.fn(async () => head);
-      const files = { request: raw({ ...texts, ...overlayTexts }), search: searching(), resolveHead };
+      const files = {
+        request: raw({ ...texts, ...overlayTexts }),
+        search: searching(),
+        resolveHead,
+      };
       await load(1, paths, 0, files);
       resolveHead.mockClear();
 
@@ -539,7 +683,9 @@ describe('pull request side', () => {
 
       await load(1, paths, pullMetadataTtlMs, { ...files, revalidate: true });
       expect(resolveHead).toHaveBeenCalledOnce();
-      expect((await readCache(repository))?.overlays['1']?.refreshedAt).toBe(pullMetadataTtlMs);
+      expect((await readCache(repository))?.overlays['1']?.refreshedAt).toBe(
+        pullMetadataTtlMs,
+      );
     });
 
     it('keeps pull file text when the reread head is unchanged', async () => {
@@ -594,7 +740,9 @@ describe('pull request side', () => {
       expect(atHead.map((input) => input.path).sort(byPath)).toEqual(
         ['CODEOWNERS', 'apps/.gitattributes'].sort(byPath),
       );
-      expect(again.metadata.nestedAttributes).toMatchObject({ apps: '*.json group=Next' });
+      expect(again.metadata.nestedAttributes).toMatchObject({
+        apps: '*.json group=Next',
+      });
       expect(again.cache.overlays['1']?.files).not.toHaveProperty('tools/.gitattributes');
     });
   });
@@ -621,16 +769,18 @@ describe('pull request side', () => {
       markSearch = resolve;
     });
     const search = vi.fn(
-      () => new Promise<MetadataSearchResult>((resolve) => {
-        resolveSearch = resolve;
-        markSearch();
-      }),
+      () =>
+        new Promise<MetadataSearchResult>((resolve) => {
+          resolveSearch = resolve;
+          markSearch();
+        }),
     );
     let resolveOid = (_oid: string): void => undefined;
     const resolveHead = vi.fn(
-      () => new Promise<string>((resolve) => {
-        resolveOid = resolve;
-      }),
+      () =>
+        new Promise<string>((resolve) => {
+          resolveOid = resolve;
+        }),
     );
     const pending = refreshDefaultMetadata(
       { ...repository, pull: 1, paths: ['apps/.gitattributes', 'src/a.ts'] },
@@ -651,9 +801,13 @@ describe('pull request side', () => {
     );
 
     expect(resolveHead).toHaveBeenCalledOnce();
-    expect(request.mock.calls.map(([input]) => input.path)).toEqual(['apps/.gitattributes']);
+    expect(request.mock.calls.map(([input]) => input.path)).toEqual([
+      'apps/.gitattributes',
+    ]);
     expect(result.cache).not.toHaveProperty('pendingHead');
-    expect(result.metadata.nestedAttributes).toMatchObject({ apps: '*.json group=Changed' });
+    expect(result.metadata.nestedAttributes).toMatchObject({
+      apps: '*.json group=Changed',
+    });
   });
 
   it('does not store a head lookup that fails beside the search', async () => {
@@ -853,7 +1007,13 @@ describe('pull request side', () => {
 
     const listing = await refreshDefaultMetadata(
       { ...repository, pull: 1, paths: ['apps/web/main.ts', 'apps/.gitattributes'] },
-      { request: raw(), search, resolveHead, now: () => defaultMetadataTtlMs, revalidate: true },
+      {
+        request: raw(),
+        search,
+        resolveHead,
+        now: () => defaultMetadataTtlMs,
+        revalidate: true,
+      },
     );
     const result = await readPullMetadata(
       { ...repository, pull: 1, paths: ['apps/web/main.ts', 'apps/.gitattributes'] },
@@ -863,7 +1023,9 @@ describe('pull request side', () => {
 
     expect(search).toHaveBeenCalledOnce();
     expect(resolveHead).not.toHaveBeenCalled();
-    expect(result.metadata.nestedAttributes).toMatchObject({ apps: '*.json group=Changed' });
+    expect(result.metadata.nestedAttributes).toMatchObject({
+      apps: '*.json group=Changed',
+    });
     expect(result.cache.overlays['1']?.oid).toBe(head);
     expect(result.cache.refreshedAt).toBe(defaultMetadataTtlMs);
   });

@@ -51,7 +51,8 @@ export function saveFilterSelection<Facet extends string>(
   );
   try {
     const storage = root.defaultView?.sessionStorage;
-    if (storage?.getItem(keyPrefix + review) !== saved) storage?.setItem(keyPrefix + review, saved);
+    if (storage?.getItem(keyPrefix + review) !== saved)
+      storage?.setItem(keyPrefix + review, saved);
   } catch {
     // Storage can be full or disabled; the selection then lasts one session.
   }

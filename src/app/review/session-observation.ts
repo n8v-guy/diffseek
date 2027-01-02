@@ -1,8 +1,5 @@
 import type { FilterDefaults } from '@diffseek/browser';
-import {
-  afterCurrentTask,
-  type PageSnapshot,
-} from '@diffseek/github';
+import { afterCurrentTask, type PageSnapshot } from '@diffseek/github';
 import {
   parseCodeowners,
   rulesFromMetadata,
@@ -21,7 +18,10 @@ export function classifyKeyFor(
     metadata.attributes,
     JSON.stringify(metadata.nestedAttributes),
     files
-      .map((file) => `${file.path}\0${file.status}\0${file.owners.join(',')}\0${file.generatedOnPage === true ? 'page' : ''}`)
+      .map(
+        (file) =>
+          `${file.path}\0${file.status}\0${file.owners.join(',')}\0${file.generatedOnPage === true ? 'page' : ''}`,
+      )
       .join('\n'),
   ].join('\n--\n');
 }
@@ -32,9 +32,7 @@ export function classifySnapshot(
 ): void {
   labelFiles(snapshot.files, {
     attributes: rulesFromMetadata(metadata),
-    codeowners: metadata.codeowners
-      ? parseCodeowners(metadata.codeowners)
-      : [],
+    codeowners: metadata.codeowners ? parseCodeowners(metadata.codeowners) : [],
   });
 }
 
@@ -64,9 +62,7 @@ export function autoViewWork(
 export function syncViewedLabels(files: FileRecord[]): void {
   for (const file of files) {
     const rest = file.labels.filter((label) => label.facet !== 'viewed');
-    file.labels = file.viewed
-      ? [{ facet: 'viewed', value: 'true' }, ...rest]
-      : rest;
+    file.labels = file.viewed ? [{ facet: 'viewed', value: 'true' }, ...rest] : rest;
   }
 }
 

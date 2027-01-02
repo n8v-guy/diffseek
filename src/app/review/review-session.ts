@@ -3,7 +3,11 @@ import type {
   FilterDefaults,
   RepositoryCache,
 } from '@diffseek/browser';
-import { hasSavedFilterSelection, restoreFilterSelection, saveFilterSelection } from '@diffseek/browser';
+import {
+  hasSavedFilterSelection,
+  restoreFilterSelection,
+  saveFilterSelection,
+} from '@diffseek/browser';
 import {
   afterNextPaint,
   autoViewNotice,
@@ -104,12 +108,18 @@ export class ReviewSession {
 
   private readonly options: ReviewSessionOptions;
   /** A saved review or a closed filter menu still owes one badge insert. */
-  private badgeDue = false; private sawFilterMenu = false;
+  private badgeDue = false;
+  private sawFilterMenu = false;
 
   constructor(options: ReviewSessionOptions) {
     this.options = options;
     this.badgeDue = hasSavedFilterSelection(options.root, options.review.key);
-    restoreFilterSelection(options.root, options.review.key, this.filters, options.filterDefaults.hidden);
+    restoreFilterSelection(
+      options.root,
+      options.review.key,
+      this.filters,
+      options.filterDefaults.hidden,
+    );
     this.metadataRevision = options.metadataCommits.begin(options.review);
     this.actionExecutor = new ViewedActionExecutor({
       current: () =>
@@ -133,18 +143,21 @@ export class ReviewSession {
     this.metadata = metadataRefresh({
       ...options,
       signal: this.lifecycle.signal,
-      commit: (cache) => options.metadataCommits.commit(options.review, this.metadataRevision, cache),
+      commit: (cache) =>
+        options.metadataCommits.commit(options.review, this.metadataRevision, cache),
       changed: () => {
         this.classifyKey = '';
         if (
           excludedFacetCount(this.filters) > 0 ||
           options.filterDefaults.viewed.has('generated') ||
           filterMenus(options.root).length > 0
-        ) this.schedule({ coalesce: true });
+        )
+          this.schedule({ coalesce: true });
       },
       finished: () => {
         const schedule = () => this.schedule({ coalesce: true });
-        if (this.metadata.settled && options.filterDefaults.viewed.has('generated')) schedule();
+        if (this.metadata.settled && options.filterDefaults.viewed.has('generated'))
+          schedule();
         settleCounts(options.settledCounts, options.review.key, options.root, schedule);
       },
     });
@@ -152,7 +165,11 @@ export class ReviewSession {
     this.observer = new MutationObserver((records) => {
       const mode = classifyPageMutations(records, this.snapshot?.regions);
       if (mode) this.onPageMutation(mode);
-      else if (this.badgeDue && records.some((record) => record.attributeName === 'style')) this.schedule();
+      else if (
+        this.badgeDue &&
+        records.some((record) => record.attributeName === 'style')
+      )
+        this.schedule();
     });
     this.discoveryObserver = new MutationObserver((records) => {
       const mode = classifyPageMutations(records);
@@ -163,7 +180,9 @@ export class ReviewSession {
     this.reattachObservers();
   }
 
-  start(): void { this.reconcile(); }
+  start(): void {
+    this.reconcile();
+  }
 
   private reconcile(): void {
     if (this.lifecycle.signal.aborted || this.reconciling) {
@@ -178,7 +197,10 @@ export class ReviewSession {
         this.dirty = false;
         this.reconcileOnce();
         // reconcileOnce writes these; a direct read is typed as a constant.
-      } while (Object.is(this.dirty, true) && Object.is(this.lifecycle.signal.aborted, false));
+      } while (
+        Object.is(this.dirty, true) &&
+        Object.is(this.lifecycle.signal.aborted, false)
+      );
     } finally {
       this.reconciling = false;
     }
@@ -241,9 +263,13 @@ export class ReviewSession {
   ): void {
     const root = this.options.root;
     const { pending: defaultViewedPaths, outstanding } = autoViewWork(
-      catalogSnapshot.files, this.options.filterDefaults, this.defaultViewedAttempts, this.metadata.settled,
+      catalogSnapshot.files,
+      this.options.filterDefaults,
+      this.defaultViewedAttempts,
+      this.metadata.settled,
     );
-    const generatedDefaultBusy = this.defaultViewedInFlight > 0 || defaultViewedPaths.length > 0;
+    const generatedDefaultBusy =
+      this.defaultViewedInFlight > 0 || defaultViewedPaths.length > 0;
     if (!generatedDefaultBusy && !outstanding) this.autoViewNotice.done();
     const plan = planView({
       files: catalogSnapshot.files,
@@ -254,12 +280,19 @@ export class ReviewSession {
       generatedDefaultBusy,
       countsSettling: countsSettling(this.options.settledCounts, this.options.review.key),
     });
-    if (this.sawFilterMenu && menus.length === 0) { this.badgeDue = true; this.sawFilterMenu = false; }
-    const badge = syncFilterReset(root, {
-      filters: this.filters,
-      filterDefaults: this.options.filterDefaults,
-      onChange: () => this.schedule(),
-    }, this.badgeDue);
+    if (this.sawFilterMenu && menus.length === 0) {
+      this.badgeDue = true;
+      this.sawFilterMenu = false;
+    }
+    const badge = syncFilterReset(
+      root,
+      {
+        filters: this.filters,
+        filterDefaults: this.options.filterDefaults,
+        onChange: () => this.schedule(),
+      },
+      this.badgeDue,
+    );
     if (measureRedraws) root.dispatchEvent(new Event(writesEvent));
     if (badge.placed) this.badgeDue = false;
     const resetMoved = badge.wrote;
@@ -267,20 +300,29 @@ export class ReviewSession {
     this.applied = plan;
     const pageStale = structureChanged || change.page;
     const staleMenus = change.menu ? menus : menus.filter(menuNeedsRepair);
-    if (!resetMoved && !pageStale && staleMenus.length === 0 && defaultViewedPaths.length === 0) {
+    if (
+      !resetMoved &&
+      !pageStale &&
+      staleMenus.length === 0 &&
+      defaultViewedPaths.length === 0
+    ) {
       this.reattachObservers();
       return;
     }
     if (pageStale) {
       this.presenter.apply(catalogSnapshot, plan.page);
       mountViewedActions(
-        catalogSnapshot, (target, viewed, paths) => this.batch(target, viewed, paths), plan.page.actions,
+        catalogSnapshot,
+        (target, viewed, paths) => this.batch(target, viewed, paths),
+        plan.page.actions,
       );
     }
     if (defaultViewedPaths.length > 0) this.enqueueDefaultViewed(defaultViewedPaths);
     for (const menu of staleMenus) this.mountMenu(menu, plan.menu);
     if (measureRedraws) root.dispatchEvent(new Event(writesEvent));
-    this.sawFilterMenu = menus.some((menu) => menu.isConnected && menu.dataset.diffseekMenuOwned === 'true');
+    this.sawFilterMenu = menus.some(
+      (menu) => menu.isConnected && menu.dataset.diffseekMenuOwned === 'true',
+    );
     this.reattachObservers();
     this.emitReconciled();
   }
@@ -296,7 +338,8 @@ export class ReviewSession {
   /** Page noise during an auto-view batch is ignored; the batch ends with a pass. */
   private onPageMutation(options: PageMutation): void {
     this.metadata.activity();
-    if (!('quietOnly' in options) && this.defaultViewedInFlight === 0) this.schedule(options);
+    if (!('quietOnly' in options) && this.defaultViewedInFlight === 0)
+      this.schedule(options);
   }
 
   /**
@@ -308,11 +351,8 @@ export class ReviewSession {
       this.dirty = true;
       return;
     }
-    queuePanelReconcile(
-      this.scheduleState,
-      this.options.root,
-      options,
-      () => this.reconcile(),
+    queuePanelReconcile(this.scheduleState, this.options.root, options, () =>
+      this.reconcile(),
     );
   }
 
@@ -363,8 +403,7 @@ export class ReviewSession {
       filters: this.filters,
       filterDefaults: this.options.filterDefaults,
       onChange: () => this.schedule(),
-      onFilterDefaultChange: (_facet, state) =>
-        this.rememberFilterDefault(state),
+      onFilterDefaultChange: (_facet, state) => this.rememberFilterDefault(state),
       onAlwaysReadChange: (enabled) => {
         if (!enabled) this.defaultViewedAttempts.clear();
         showAlwaysRead(this.options.root, enabled);
@@ -404,8 +443,11 @@ export class ReviewSession {
   private emitReconciled(): void {
     const epoch = measureRedraws ? Date.now() : undefined;
     saveFilterSelection(this.options.root, this.options.review.key, this.filters);
-    this.options.root.dispatchEvent(new CustomEvent('diffseek-reconciled',
-      measureRedraws ? { detail: epoch } : undefined,
-    ));
+    this.options.root.dispatchEvent(
+      new CustomEvent(
+        'diffseek-reconciled',
+        measureRedraws ? { detail: epoch } : undefined,
+      ),
+    );
   }
 }

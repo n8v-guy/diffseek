@@ -30,48 +30,55 @@ export type LabelSource = {
 };
 
 const viewedLabelSource: LabelSource = {
-  prepare: () => ({ file }) =>
-    file.viewed ? [{ facet: 'viewed', value: 'true' }] : [],
+  prepare:
+    () =>
+    ({ file }) =>
+      file.viewed ? [{ facet: 'viewed', value: 'true' }] : [],
 };
 
 export const noGroupLabel = 'No group';
 
 const groupLabelSource: LabelSource = {
-  prepare: () => ({ attributes }) => [
-    { facet: 'groups', value: attributes.group ?? noGroupLabel },
-  ],
+  prepare:
+    () =>
+    ({ attributes }) => [{ facet: 'groups', value: attributes.group ?? noGroupLabel }],
 };
 
 const ownerLabelSource: LabelSource = {
-  prepare: (_files, context) => ({ file }) => {
-    const owners =
-      ownersForPathOrNull(file.path, context.codeowners) ?? file.owners;
-    return (owners.length > 0 ? owners : ['Unmapped']).map((value) => ({
-      facet: 'owners',
-      value,
-    }));
-  },
+  prepare:
+    (_files, context) =>
+    ({ file }) => {
+      const owners = ownersForPathOrNull(file.path, context.codeowners) ?? file.owners;
+      return (owners.length > 0 ? owners : ['Unmapped']).map((value) => ({
+        facet: 'owners',
+        value,
+      }));
+    },
 };
 
 const languageLabelSource: LabelSource = {
-  prepare: () => ({ file, attributes }) => [
-    attributes.language
-      ? {
-          facet: 'languages',
-          value: attributes.language,
-          fromLinguistLanguage: true,
-        }
-      : {
-          facet: 'languages',
-          value: file.extension?.slice(1) ?? 'No extension',
-        },
-  ],
+  prepare:
+    () =>
+    ({ file, attributes }) => [
+      attributes.language
+        ? {
+            facet: 'languages',
+            value: attributes.language,
+            fromLinguistLanguage: true,
+          }
+        : {
+            facet: 'languages',
+            value: file.extension?.slice(1) ?? 'No extension',
+          },
+    ],
 };
 
 const generatedLabelSource: LabelSource = {
-  prepare: () => ({ file, attributes }) => [
-    { facet: 'generated', value: String(isGenerated(file, attributes)) },
-  ],
+  prepare:
+    () =>
+    ({ file, attributes }) => [
+      { facet: 'generated', value: String(isGenerated(file, attributes)) },
+    ],
 };
 
 /** Repository attributes, or GitHub's page saying so (D001). */
@@ -80,7 +87,9 @@ function isGenerated(file: FileRecord, attributes: DiffSeekAttributes): boolean 
 }
 
 const statusLabelSource: LabelSource = {
-  prepare: () => ({ file }) => [{ facet: 'statuses', value: file.status }],
+  prepare:
+    () =>
+    ({ file }) => [{ facet: 'statuses', value: file.status }],
 };
 
 const defaultLabelSources: LabelSource[] = [
@@ -106,9 +115,7 @@ export function labelFiles(
   for (const classifiedFile of classified) {
     const { file, attributes } = classifiedFile;
     file.generated = isGenerated(file, attributes);
-    file.labels = uniqueLabels(
-      labelers.flatMap((labels) => labels(classifiedFile)),
-    );
+    file.labels = uniqueLabels(labelers.flatMap((labels) => labels(classifiedFile)));
   }
 }
 

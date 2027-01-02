@@ -67,8 +67,10 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
   signal.addEventListener('abort', () => quiet.cancel(), { once: true });
 
   function needsRead(next: string[]): boolean {
-    return unloadedMetadataPaths(files, next).length > 0 ||
-      pullMetadataPaths(next).some((path) => !covered.has(path));
+    return (
+      unloadedMetadataPaths(files, next).length > 0 ||
+      pullMetadataPaths(next).some((path) => !covered.has(path))
+    );
   }
 
   async function readLevel(
@@ -100,14 +102,19 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
       }
       const defaultPaths = paths;
       const base = await readLevel(() =>
-        options.refreshDefault({ ...review, paths: defaultPaths }, { revalidate, cached }),
+        options.refreshDefault(
+          { ...review, paths: defaultPaths },
+          { revalidate, cached },
+        ),
       );
       if (aborted()) return;
       if (base) files = base.cache.files;
 
       const pullPaths = paths;
       const pull = await readLevel(() =>
-        options.readPull({ ...review, paths: pullPaths }, base ?? emptyDefault, { revalidate }),
+        options.readPull({ ...review, paths: pullPaths }, base ?? emptyDefault, {
+          revalidate,
+        }),
       );
       if (aborted()) return;
       if (pull) {
@@ -125,7 +132,8 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
         quietRequested = false;
         quiet.cancel();
       }
-      const pending = quietRequested || (!failed && paths !== defaultPaths && needsRead(paths));
+      const pending =
+        quietRequested || (!failed && paths !== defaultPaths && needsRead(paths));
       if (!pending) phase = pull ? 'settled' : 'idle';
       // Counts can settle after their first read, even while more paths are queued.
       options.finished();
@@ -141,16 +149,24 @@ export function metadataRefresh(options: MetadataOptions): MetadataRefresh {
   }
 
   return {
-    get current() { return metadata; },
-    get settled() { return phase === 'settled'; },
+    get current() {
+      return metadata;
+    },
+    get settled() {
+      return phase === 'settled';
+    },
     activity() {
       quietRequested = false;
       quiet.activity();
     },
     observe(next: string[]) {
       const previous = paths;
-      if (previous && next.length === previous.length &&
-        next.every((path, index) => path === previous[index])) return;
+      if (
+        previous &&
+        next.length === previous.length &&
+        next.every((path, index) => path === previous[index])
+      )
+        return;
       paths = next;
       if (phase !== 'reading' && !retried && (!previous || needsRead(next))) start();
     },

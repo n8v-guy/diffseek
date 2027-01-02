@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  attributesForPath,
-  parseGitAttributes,
-} from './gitattributes';
+import { attributesForPath, parseGitAttributes } from './gitattributes';
 
 describe('.gitattributes', () => {
   it('applies matching assignments independently in source order', () => {
@@ -23,9 +20,7 @@ vendor/source/** -linguist-generated
     });
     expect(attributesForPath('src/app.ts', rules).language).toBe('TypeScript');
     expect(attributesForPath('vendor/app.js', rules).generated).toBe(true);
-    expect(
-      attributesForPath('vendor/source/app.js', rules).generated,
-    ).toBe(false);
+    expect(attributesForPath('vendor/source/app.js', rules).generated).toBe(false);
   });
 
   it('supports root, basename, globstar, and single-character patterns', () => {
@@ -37,12 +32,8 @@ docs/**/generated/*.md linguist-generated
 
     expect(attributesForPath('README.md', rules).group).toBe('markdown');
     expect(attributesForPath('nested/README.md', rules).group).toBe('markdown');
-    expect(
-      attributesForPath('docs/api/generated/index.md', rules).generated,
-    ).toBe(true);
-    expect(
-      attributesForPath('docs/generated/index.md', rules).generated,
-    ).toBe(true);
+    expect(attributesForPath('docs/api/generated/index.md', rules).generated).toBe(true);
+    expect(attributesForPath('docs/generated/index.md', rules).generated).toBe(true);
   });
 
   it('clears values with unset and unspecified assignments', () => {
@@ -71,9 +62,7 @@ vendor/** -group !linguist-language linguist-generated=false
       language: 'F Sharp',
       generated: false,
     });
-    expect(attributesForPath('secret/key.fs', rules).group).toBe(
-      'typed files',
-    );
+    expect(attributesForPath('secret/key.fs', rules).group).toBe('typed files');
   });
 
   it('matches paths case-sensitively', () => {
@@ -90,9 +79,9 @@ vendor/** -group !linguist-language linguist-generated=false
     );
 
     for (const path of ['metadata.json', 'auth/api.json']) {
-      expect(
-        attributesForPath(`apps/contributor/openapi/${path}`, rules).generated,
-      ).toBe(true);
+      expect(attributesForPath(`apps/contributor/openapi/${path}`, rules).generated).toBe(
+        true,
+      );
     }
     for (const path of [
       'metadata.json',
@@ -107,40 +96,35 @@ vendor/** -group !linguist-language linguist-generated=false
   it.each(['', 'apps/contributor'])(
     'anchors a leading slash in attributes directory "%s"',
     (directory) => {
-      const rules = parseGitAttributes(
-        '/metadata.json linguist-generated', directory,
-      );
+      const rules = parseGitAttributes('/metadata.json linguist-generated', directory);
       const prefix = directory ? `${directory}/` : '';
 
-      expect(
-        attributesForPath(`${prefix}metadata.json`, rules).generated,
-      ).toBe(true);
-      expect(
-        attributesForPath(`${prefix}nested/metadata.json`, rules).generated,
-      ).toBe(false);
+      expect(attributesForPath(`${prefix}metadata.json`, rules).generated).toBe(true);
+      expect(attributesForPath(`${prefix}nested/metadata.json`, rules).generated).toBe(
+        false,
+      );
     },
   );
 
   it('resolves slash-containing and quoted patterns relative to their directory', () => {
-    const rules = parseGitAttributes(`
+    const rules = parseGitAttributes(
+      `
 generated/** linguist-generated
 "api docs/**/*.json" linguist-generated
-`, 'web-apps/portal');
+`,
+      'web-apps/portal',
+    );
 
     for (const path of [
       'generated/models/client.ts',
       'api docs/schema.json',
       'api docs/auth/schema.json',
     ]) {
-      expect(
-        attributesForPath(`web-apps/portal/${path}`, rules).generated,
-      ).toBe(true);
-      expect(
-        attributesForPath(`web-apps/portal/nested/${path}`, rules).generated,
-      ).toBe(false);
-      expect(
-        attributesForPath(`web-apps/other/${path}`, rules).generated,
-      ).toBe(false);
+      expect(attributesForPath(`web-apps/portal/${path}`, rules).generated).toBe(true);
+      expect(attributesForPath(`web-apps/portal/nested/${path}`, rules).generated).toBe(
+        false,
+      );
+      expect(attributesForPath(`web-apps/other/${path}`, rules).generated).toBe(false);
     }
   });
 
@@ -156,27 +140,29 @@ generated/** linguist-generated
     const rules = [
       ...parseGitAttributes('*.json linguist-generated group=API'),
       ...parseGitAttributes('*.json -linguist-generated', 'apps/manual'),
-      ...parseGitAttributes(
-        '*.json linguist-generated !group', 'apps/manual/generated',
-      ),
-      ...parseGitAttributes(
-        '*.json !linguist-generated', 'apps/manual/generated/review',
-      ),
+      ...parseGitAttributes('*.json linguist-generated !group', 'apps/manual/generated'),
+      ...parseGitAttributes('*.json !linguist-generated', 'apps/manual/generated/review'),
     ];
 
     expect(attributesForPath('apps/manual/schema.json', rules)).toEqual({
-      generated: false, group: 'API', language: null,
+      generated: false,
+      group: 'API',
+      language: null,
     });
     expect(attributesForPath('apps/manual/generated/schema.json', rules)).toEqual({
-      generated: true, group: null, language: null,
+      generated: true,
+      group: null,
+      language: null,
     });
-    expect(attributesForPath(
-      'apps/manual/generated/review/schema.json', rules,
-    )).toEqual({
-      generated: false, group: null, language: null,
+    expect(attributesForPath('apps/manual/generated/review/schema.json', rules)).toEqual({
+      generated: false,
+      group: null,
+      language: null,
     });
     expect(attributesForPath('apps/other/schema.json', rules)).toEqual({
-      generated: true, group: 'API', language: null,
+      generated: true,
+      group: 'API',
+      language: null,
     });
   });
 

@@ -1,8 +1,5 @@
 import { sendExtensionMessage } from './extension-message';
-import type {
-  MetadataSearchRequest,
-  MetadataSearchResult,
-} from './metadata-search';
+import type { MetadataSearchRequest, MetadataSearchResult } from './metadata-search';
 import {
   metadataSearchMessageType,
   type MetadataSearchMessage,

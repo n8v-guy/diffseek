@@ -7,10 +7,7 @@ import { configureViewedAction, syncCountText } from './menu-viewed-action';
 
 export const filtersRootSelector = '[data-diffseek="filters"]';
 
-export function syncMenuItemDisabled(
-  button: HTMLButtonElement,
-  disabled: boolean,
-): void {
+export function syncMenuItemDisabled(button: HTMLButtonElement, disabled: boolean): void {
   button.toggleAttribute('disabled', disabled);
   syncAttribute(button, 'aria-disabled', disabled ? 'true' : null);
   syncAttribute(button, 'aria-busy', disabled ? 'true' : null);
@@ -23,9 +20,7 @@ export function patchFilterMenu(
 ): boolean {
   const rows = sections.flatMap((section) => section.rows);
   const buttons = [
-    ...root.querySelectorAll<HTMLButtonElement>(
-      '[data-filter-kind][data-filter-value]',
-    ),
+    ...root.querySelectorAll<HTMLButtonElement>('[data-filter-kind][data-filter-value]'),
   ];
   if (buttons.length !== rows.length) return false;
   for (const [index, row] of rows.entries()) {
@@ -40,8 +35,7 @@ export function patchFilterMenu(
     const section = button.closest('.diffseek-menu-section');
     if (
       section &&
-      (section.querySelector('[data-filter-all]') != null) !==
-        (row.excluded.size > 0)
+      (section.querySelector('[data-filter-all]') != null) !== row.excluded.size > 0
     ) {
       return false;
     }
@@ -56,10 +50,7 @@ export function patchFilterMenu(
   return true;
 }
 
-function patchAlwaysRead(
-  rowElement: HTMLElement,
-  row: MenuRowModel,
-): boolean {
+function patchAlwaysRead(rowElement: HTMLElement, row: MenuRowModel): boolean {
   const alwaysRead = rowElement.querySelector<HTMLButtonElement>(
     '[data-diffseek-always-read]',
   );
@@ -70,10 +61,7 @@ function patchAlwaysRead(
   return true;
 }
 
-function patchOnly(
-  rowElement: HTMLElement,
-  row: MenuRowModel,
-): boolean {
+function patchOnly(rowElement: HTMLElement, row: MenuRowModel): boolean {
   const only = rowElement.querySelector<HTMLButtonElement>('[data-filter-only]');
   const values = row.onlyValues;
   if (!values) return only == null;
@@ -86,10 +74,7 @@ function patchOnly(
   return true;
 }
 
-function patchRow(
-  button: HTMLButtonElement | undefined,
-  row: MenuRowModel,
-): boolean {
+function patchRow(button: HTMLButtonElement | undefined, row: MenuRowModel): boolean {
   if (!button) return false;
   const rowElement = button.closest('.diffseek-menu-row');
   if (!(rowElement instanceof HTMLElement)) return false;

@@ -2,7 +2,9 @@ import { expect } from '@playwright/test';
 
 import { test } from './test-support/review-fixture.support';
 
-function presentBox(box: { x: number; y: number; width: number; height: number } | null): {
+function presentBox(
+  box: { x: number; y: number; width: number; height: number } | null,
+): {
   x: number;
   y: number;
   width: number;
@@ -12,14 +14,14 @@ function presentBox(box: { x: number; y: number; width: number; height: number }
   return box;
 }
 
-test("fits the filter menu inside GitHub's overlay and draws viewed badges", async ({ extension: { openPull } }) => {
+test("fits the filter menu inside GitHub's overlay and draws viewed badges", async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(1);
   await page.getByLabel('Filter options').click();
   await expect(page.locator('[data-diffseek="filters"]')).toBeVisible();
   const menuSizing = await page.locator('[role="menu"]').evaluate((menu) => {
-    const block = menu.querySelector<HTMLElement>(
-      '[data-diffseek="filters"]',
-    );
+    const block = menu.querySelector<HTMLElement>('[data-diffseek="filters"]');
     if (!block) throw new Error('Missing DiffSeek menu block');
     const menuRect = menu.getBoundingClientRect();
     const blockRect = block.getBoundingClientRect();
@@ -49,17 +51,13 @@ test("fits the filter menu inside GitHub's overlay and draws viewed badges", asy
   expect(menuSizing.menuWidth).toBeLessThan(500);
   expect(menuSizing.verticalInset).toBeCloseTo(8, 0);
   await expect(
-    page.locator(
-      '[data-filter-kind="languages"][data-filter-value="TypeScript"]',
-    ),
+    page.locator('[data-filter-kind="languages"][data-filter-value="TypeScript"]'),
   ).toBeVisible();
   await expect(
     page.locator('[data-filter-kind="generated"][data-filter-value="true"]'),
   ).toBeVisible();
   await expect(
-    page.locator(
-      '[data-filter-kind="owners"][data-filter-value="@source"]',
-    ),
+    page.locator('[data-filter-kind="owners"][data-filter-value="@source"]'),
   ).toBeVisible();
   const finalMenuHeight = await page
     .locator('.diffseek-menu-content')
@@ -104,7 +102,9 @@ test("fits the filter menu inside GitHub's overlay and draws viewed badges", asy
   });
 });
 
-test('clears native filters before taking over the menu', async ({ extension: { openPull } }) => {
+test('clears native filters before taking over the menu', async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(5, { nativeFilter: true });
   await expect(page.locator('html')).toHaveAttribute(
     'data-native-filter-cleared',
@@ -115,9 +115,7 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   await page.getByLabel('Filter options').click();
   const menu = page.locator('[role="menu"]');
   const nativeLanguage = page.getByRole('menuitemcheckbox', { name: '.js' });
-  const viewed = page.locator(
-    '[data-filter-kind="viewed"][data-filter-value="true"]',
-  );
+  const viewed = page.locator('[data-filter-kind="viewed"][data-filter-value="true"]');
   const generated = page.locator(
     '[data-filter-kind="generated"][data-filter-value="true"]',
   );
@@ -131,8 +129,7 @@ test('clears native filters before taking over the menu', async ({ extension: { 
     await viewed.evaluate(
       (item, generatedItem) =>
         Boolean(
-          item.compareDocumentPosition(generatedItem) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
+          item.compareDocumentPosition(generatedItem) & Node.DOCUMENT_POSITION_FOLLOWING,
         ),
       await generated.elementHandle(),
     ),
@@ -144,13 +141,14 @@ test('clears native filters before taking over the menu', async ({ extension: { 
     page.locator('[data-filter-kind="languages"][data-filter-value="json"]'),
   ).toBeVisible();
   await expect(
-    page.locator(
-      '[data-filter-kind="groups"][data-filter-value="No group"]',
-    ),
+    page.locator('[data-filter-kind="groups"][data-filter-value="No group"]'),
   ).toBeVisible();
-  await expect(
-    menu.locator('.diffseek-menu-section h3'),
-  ).toHaveText(['Owners', 'Groups', 'Formats', 'Change status']);
+  await expect(menu.locator('.diffseek-menu-section h3')).toHaveText([
+    'Owners',
+    'Groups',
+    'Formats',
+    'Change status',
+  ]);
 
   const ownerRow = page.locator(
     '.diffseek-menu-row:has([data-filter-kind="owners"][data-filter-value="@source"])',
@@ -164,14 +162,9 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   await expect(ownerRow).toHaveCSS('background-color', 'rgb(228, 220, 255)');
   await expect(ownerOnly).toHaveCSS('opacity', '1');
   await expect(ownerItem).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(ownerViewed).toHaveCSS(
-    'background-color',
-    'rgba(0, 0, 0, 0)',
-  );
+  await expect(ownerViewed).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const onlyColumns = await page
-    .locator(
-      '.diffseek-menu-section:has([data-filter-kind="owners"]) [data-filter-only]',
-    )
+    .locator('.diffseek-menu-section:has([data-filter-kind="owners"]) [data-filter-only]')
     .evaluateAll((actions) =>
       actions.map((action) => action.getBoundingClientRect().left),
     );
@@ -187,9 +180,9 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   });
   await expect(ownerRow).toHaveCSS('background-color', 'rgb(228, 220, 255)');
   await expect(
-    page.locator(
-      '[data-filter-kind="owners"]:not([data-filter-value="@source"])',
-    ).first(),
+    page
+      .locator('[data-filter-kind="owners"]:not([data-filter-value="@source"])')
+      .first(),
   ).toHaveAttribute('aria-checked', 'false');
   const ownersTitle = page.locator(
     '.diffseek-menu-section:has([data-filter-kind="owners"]) .diffseek-menu-section-title',
@@ -207,10 +200,7 @@ test('clears native filters before taking over the menu', async ({ extension: { 
       counter: counter.getBoundingClientRect().right,
     };
   });
-  expect(allAndCounterRight.all).toBeCloseTo(
-    allAndCounterRight.counter,
-    0,
-  );
+  expect(allAndCounterRight.all).toBeCloseTo(allAndCounterRight.counter, 0);
   await ownersAll.click();
   await expect(
     page.locator('[data-filter-kind="owners"][aria-checked="false"]'),
@@ -228,19 +218,15 @@ test('clears native filters before taking over the menu', async ({ extension: { 
     'aria-label',
     'Generated: Hide now, click for Always hide',
   );
-  await expect(
-    page.locator('[data-diffseek="snackbar"]').last(),
-  ).toContainText('Hidden');
+  await expect(page.locator('[data-diffseek="snackbar"]').last()).toContainText('Hidden');
   await generated.click();
   await expect(generated).toHaveAttribute('aria-checked', 'mixed');
-  await expect(
-    page.locator('[data-diffseek="snackbar"]').last(),
-  ).toContainText('Always hidden');
+  await expect(page.locator('[data-diffseek="snackbar"]').last()).toContainText(
+    'Always hidden',
+  );
   await generated.click();
   await expect(generated).toHaveAttribute('aria-checked', 'true');
-  await expect(
-    page.locator('[data-diffseek="snackbar"]').last(),
-  ).toContainText('Shown');
+  await expect(page.locator('[data-diffseek="snackbar"]').last()).toContainText('Shown');
   await expect(
     page.locator('#diff-generated button[aria-label="Not Viewed"]'),
   ).toHaveAttribute('aria-pressed', 'false');
@@ -269,22 +255,23 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   await expect(page.locator('#docs\\/readme\\.md')).toBeHidden();
   await viewed.click();
   await expect(viewed).toHaveAttribute('aria-checked', 'mixed');
-  await expect(
-    page.locator('[data-diffseek="snackbar"]').last(),
-  ).toContainText('Always hidden');
+  await expect(page.locator('[data-diffseek="snackbar"]').last()).toContainText(
+    'Always hidden',
+  );
   const reset = page.locator('[data-diffseek="filters"] [data-reset-filters]');
   // Nothing to reset: nothing shown, and its space stays so rows do not move.
   await expect(reset).toBeHidden();
   const filtersBlock = page.locator('[data-diffseek="filters"]');
   const rowOffset = async () =>
-    presentBox(await viewed.boundingBox()).y - presentBox(await filtersBlock.boundingBox()).y;
+    presentBox(await viewed.boundingBox()).y -
+    presentBox(await filtersBlock.boundingBox()).y;
   const rowOffsetWithoutReset = await rowOffset();
   await ownerRow.hover();
   await ownerOnly.click();
   await expect(
-    page.locator(
-      '[data-filter-kind="owners"]:not([data-filter-value="@source"])',
-    ).first(),
+    page
+      .locator('[data-filter-kind="owners"]:not([data-filter-value="@source"])')
+      .first(),
   ).toHaveAttribute('aria-checked', 'false');
   await expect(reset).toBeVisible();
   const resetLabel = reset.locator('span');
@@ -317,7 +304,9 @@ test('clears native filters before taking over the menu', async ({ extension: { 
     return { first: measure(first), next: measure(next) };
   });
   expect(rowMetrics.first).toEqual(rowMetrics.next);
-  const menuBox = presentBox(await page.locator('[data-diffseek="filters"]').boundingBox());
+  const menuBox = presentBox(
+    await page.locator('[data-diffseek="filters"]').boundingBox(),
+  );
   const badge = presentBox(await reset.boundingBox());
   const glyph = presentBox(await reset.locator('svg').boundingBox());
   const glyphInset = menuBox.x + menuBox.width - (glyph.x + glyph.width);
@@ -329,43 +318,52 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   expect(badge.height).toBeCloseTo(badge.width, 0);
   expect(intoMenuY).toBeGreaterThanOrEqual(-1);
   expect(intoMenuY).toBeLessThanOrEqual(1);
-  expect(await reset.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const inset = Math.min(box.height / 2, 8);
-    const points: [number, number][] = [
-      [box.x + inset, box.y + box.height / 2],
-      [box.x + box.width / 2, box.y + 3],
-      [box.x + box.width - inset, box.y + box.height / 2],
-      [box.x + box.width / 2, box.y + box.height - 3],
-    ];
-    return points.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
-  })).toBe(true);
+  expect(
+    await reset.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const inset = Math.min(box.height / 2, 8);
+      const points: [number, number][] = [
+        [box.x + inset, box.y + box.height / 2],
+        [box.x + box.width / 2, box.y + 3],
+        [box.x + box.width - inset, box.y + box.height / 2],
+        [box.x + box.width / 2, box.y + box.height - 3],
+      ];
+      return points.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    }),
+  ).toBe(true);
   const viewedCount = page.locator(
     '.diffseek-menu-row:has([data-filter-kind="viewed"][data-filter-value="true"]) .diffseek-menu-count',
   );
   const countBox = presentBox(await viewedCount.boundingBox());
-  expect(await page.evaluate(({ x, y }) => (
-    document.elementFromPoint(x, y)?.closest('[data-reset-filters]') == null
-  ), {
-    x: countBox.x + countBox.width / 2,
-    y: countBox.y + countBox.height / 2,
-  })).toBe(true);
-  expect(await reset.evaluate((el) => {
-    const icon = el.querySelector('svg')?.getBoundingClientRect();
-    if (!icon) return false;
-    const x = icon.x + icon.width + 2;
-    const y = icon.y + icon.height / 2;
-    return el.contains(document.elementFromPoint(x, y));
-  })).toBe(true);
+  expect(
+    await page.evaluate(
+      ({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest('[data-reset-filters]') == null,
+      {
+        x: countBox.x + countBox.width / 2,
+        y: countBox.y + countBox.height / 2,
+      },
+    ),
+  ).toBe(true);
+  expect(
+    await reset.evaluate((el) => {
+      const icon = el.querySelector('svg')?.getBoundingClientRect();
+      if (!icon) return false;
+      const x = icon.x + icon.width + 2;
+      const y = icon.y + icon.height / 2;
+      return el.contains(document.elementFromPoint(x, y));
+    }),
+  ).toBe(true);
   await expect(reset).toHaveCSS('border-top-style', 'none');
-  const disc = () => reset.evaluate((el) => {
-    const panel = el.closest('[data-diffseek="filters"]');
-    return {
-      fill: getComputedStyle(el, '::before').backgroundColor,
-      image: getComputedStyle(el, '::before').backgroundImage,
-      surface: panel ? getComputedStyle(panel).backgroundColor : '',
-    };
-  });
+  const disc = () =>
+    reset.evaluate((el) => {
+      const panel = el.closest('[data-diffseek="filters"]');
+      return {
+        fill: getComputedStyle(el, '::before').backgroundColor,
+        image: getComputedStyle(el, '::before').backgroundImage,
+        surface: panel ? getComputedStyle(panel).backgroundColor : '',
+      };
+    });
   const light = await disc();
   expect(light.image).toBe('none');
   expect(light.fill).toBe(light.surface);
@@ -388,7 +386,9 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   await expect(resetLabel).toBeVisible();
   await expect(resetLabel).toHaveText('Reset filters');
   await expect(reset).toHaveCSS('box-shadow', /rgb/);
-  expect(await reset.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+  expect(await reset.evaluate((el) => getComputedStyle(el, '::before').content)).toBe(
+    'none',
+  );
   await expect(reset).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const expanded = presentBox(await reset.boundingBox());
   const iconAfter = presentBox(await reset.locator('svg').boundingBox());
@@ -398,14 +398,16 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(iconAfter.x + 1);
   expect(expanded.x).toBeLessThan(collapsed.x);
   expect(expanded.width).toBeGreaterThan(collapsed.width);
-  expect(Math.abs(
-    expanded.x + expanded.width - (collapsed.x + collapsed.width),
-  )).toBeLessThan(1.5);
+  expect(
+    Math.abs(expanded.x + expanded.width - (collapsed.x + collapsed.width)),
+  ).toBeLessThan(1.5);
   await page.mouse.move(0, 0);
   await expect(resetLabel).toBeHidden();
   await reset.evaluate((el) => el.focus({ focusVisible: true }));
   await expect(resetLabel).toBeVisible();
-  expect(await reset.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+  expect(await reset.evaluate((el) => getComputedStyle(el, '::before').content)).toBe(
+    'none',
+  );
   await reset.click();
   await expect(menu).toBeVisible();
   await expect(page.locator('#docs\\/readme\\.md')).toBeHidden();
@@ -416,7 +418,9 @@ test('clears native filters before taking over the menu', async ({ extension: { 
   await expect(reset).toBeHidden();
 });
 
-test('puts Reset filters on the closed filter button while filters hide files', async ({ extension: { openPull } }) => {
+test('puts Reset filters on the closed filter button while filters hide files', async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(14);
   // GitHub's file-tree header: a tight flex row, search field, then the Filter button.
   await page.evaluate(() => {
@@ -462,25 +466,28 @@ test('puts Reset filters on the closed filter button while filters hide files', 
   await expect(root).toHaveAttribute('data-diffseek-filtered', 'true');
   await expect(page.locator('#filter-options')).toHaveAttribute('aria-expanded', 'true');
   await expect(pill).toBeHidden();
-  await expect(page.locator('[data-diffseek="filters"] [data-reset-filters]')).toBeVisible();
+  await expect(
+    page.locator('[data-diffseek="filters"] [data-reset-filters]'),
+  ).toBeVisible();
 
-  const headerBoxes = () => page.evaluate(() => {
-    const rect = (id: string) => {
-      const el = document.getElementById(id);
-      const box = el?.getBoundingClientRect();
-      if (!box) return null;
-      return {
-        x: Math.round(box.x),
-        y: Math.round(box.y),
-        width: Math.round(box.width),
-        height: Math.round(box.height),
+  const headerBoxes = () =>
+    page.evaluate(() => {
+      const rect = (id: string) => {
+        const el = document.getElementById(id);
+        const box = el?.getBoundingClientRect();
+        if (!box) return null;
+        return {
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+        };
       };
-    };
-    return {
-      field: rect('filter-files'),
-      button: rect('filter-options'),
-    };
-  });
+      return {
+        field: rect('filter-files'),
+        button: rect('filter-options'),
+      };
+    });
   const still = await headerBoxes();
   await page.keyboard.press('Escape');
   await expect(page.locator('[role="menu"]')).toHaveCount(0);
@@ -488,44 +495,49 @@ test('puts Reset filters on the closed filter button while filters hide files', 
   await expect(pill).toBeVisible();
   await expect(pill).toHaveAttribute('aria-label', 'Reset filters');
   await expect(pill).toHaveAttribute('title', 'Reset filters');
-  const glyph = () => pill.evaluate((el) => {
-    const icon = el.querySelector('svg');
-    const box = icon?.getBoundingClientRect();
-    const probe = document.createElement('div');
-    probe.style.color = 'var(--diffseek-foreground)';
-    document.body.append(probe);
-    const accent = getComputedStyle(probe).color;
-    probe.remove();
-    const hit = box
-      ? document.elementFromPoint(box.x + box.width * (3.5 / 16), box.y + box.height * (5 / 16))
-      : null;
-    return {
-      accent,
-      fill: getComputedStyle(el, '::before').backgroundColor,
-      onGlyph: Boolean(icon && hit && icon.contains(hit)),
-      stroke: icon ? getComputedStyle(icon).stroke : '',
-    };
-  });
+  const glyph = () =>
+    pill.evaluate((el) => {
+      const icon = el.querySelector('svg');
+      const box = icon?.getBoundingClientRect();
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--diffseek-foreground)';
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      const hit = box
+        ? document.elementFromPoint(
+            box.x + box.width * (3.5 / 16),
+            box.y + box.height * (5 / 16),
+          )
+        : null;
+      return {
+        accent,
+        fill: getComputedStyle(el, '::before').backgroundColor,
+        onGlyph: Boolean(icon && hit && icon.contains(hit)),
+        stroke: icon ? getComputedStyle(icon).stroke : '',
+      };
+    });
   await page.locator('#filter-options').scrollIntoViewIfNeeded();
   const lightGlyph = await glyph();
   expect(lightGlyph.onGlyph).toBe(true);
   expect(lightGlyph.stroke).toBe(lightGlyph.accent);
   expect(lightGlyph.stroke).not.toBe(lightGlyph.fill);
-  const buttonDisc = () => pill.evaluate((el) => {
-    const probe = document.createElement('div');
-    probe.style.background = 'var(--bgColor-default, canvas)';
-    document.body.append(probe);
-    const surface = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    const paint = getComputedStyle(el);
-    return {
-      fill: getComputedStyle(el, '::before').backgroundColor,
-      image: getComputedStyle(el, '::before').backgroundImage,
-      ring: paint.backgroundColor,
-      shadow: paint.boxShadow,
-      surface,
-    };
-  });
+  const buttonDisc = () =>
+    pill.evaluate((el) => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--bgColor-default, canvas)';
+      document.body.append(probe);
+      const surface = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const paint = getComputedStyle(el);
+      return {
+        fill: getComputedStyle(el, '::before').backgroundColor,
+        image: getComputedStyle(el, '::before').backgroundImage,
+        ring: paint.backgroundColor,
+        shadow: paint.boxShadow,
+        surface,
+      };
+    });
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--bgColor-default', 'rgb(250, 251, 252)');
   });
@@ -576,16 +588,18 @@ test('puts Reset filters on the closed filter button while filters hide files', 
   const intoButtonY = iconBox.y + iconBox.height / 2 - corner.y;
   expect(Math.abs(intoButtonX)).toBeLessThanOrEqual(1);
   expect(Math.abs(intoButtonY)).toBeLessThanOrEqual(1);
-  expect(await pill.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const inset = Math.min(box.height / 2, 6);
-    const points: [number, number][] = [
-      [box.x + inset, box.y + box.height / 2],
-      [box.x + box.width / 2, box.y + 2],
-      [box.x + box.width - inset, box.y + box.height / 2],
-    ];
-    return points.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
-  })).toBe(true);
+  expect(
+    await pill.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const inset = Math.min(box.height / 2, 6);
+      const points: [number, number][] = [
+        [box.x + inset, box.y + box.height / 2],
+        [box.x + box.width / 2, box.y + 2],
+        [box.x + box.width - inset, box.y + box.height / 2],
+      ];
+      return points.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    }),
+  ).toBe(true);
   await page.mouse.click(corner.x + 4, corner.y + corner.height - 4);
   await expect(page.locator('[data-diffseek="filters"]')).toBeVisible();
   await expect(page.locator('#diff-app')).toBeHidden();
@@ -601,7 +615,9 @@ test('puts Reset filters on the closed filter button while filters hide files', 
   await expect(root).not.toHaveAttribute('data-diffseek-filtered');
 });
 
-test('keeps Reset filters visible when a short viewport constrains the menu', async ({ extension: { openPull } }) => {
+test('keeps Reset filters visible when a short viewport constrains the menu', async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(18);
   await page.setViewportSize({ width: 1280, height: 500 });
   await page.getByLabel('Filter options').click();
@@ -634,32 +650,37 @@ test('keeps Reset filters visible when a short viewport constrains the menu', as
     menu.before(overlay);
     overlay.append(menu);
   });
-  const visible = () => reset.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const inset = Math.min(box.height / 2, 8);
-    const points: [number, number][] = [
-      [box.x + inset, box.y + box.height / 2],
-      [box.x + box.width / 2, box.y + 3],
-      [box.x + box.width - inset, box.y + box.height / 2],
-      [box.x + box.width / 2, box.y + box.height - 3],
-    ];
-    const overlay = document.getElementById('short-overlay');
-    const menu = document.querySelector('[data-diffseek="filters"]')?.getBoundingClientRect();
-    const center = box.y + box.height / 2;
-    const glyph = el.querySelector('svg')?.getBoundingClientRect();
-    return {
-      centered: menu != null && Math.abs(center - menu.y) <= 1,
-      glyphInView: glyph != null
-        && glyph.y >= -1
-        && glyph.y + glyph.height <= window.innerHeight + 1,
-      inView: box.y >= -1
-        && box.x >= -1
-        && box.y + box.height <= window.innerHeight + 1
-        && box.x + box.width <= window.innerWidth + 1,
-      hit: points.every(([x, y]) => el.contains(document.elementFromPoint(x, y))),
-      scrolls: (overlay?.scrollHeight ?? 0) > (overlay?.clientHeight ?? 0),
-    };
-  });
+  const visible = () =>
+    reset.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const inset = Math.min(box.height / 2, 8);
+      const points: [number, number][] = [
+        [box.x + inset, box.y + box.height / 2],
+        [box.x + box.width / 2, box.y + 3],
+        [box.x + box.width - inset, box.y + box.height / 2],
+        [box.x + box.width / 2, box.y + box.height - 3],
+      ];
+      const overlay = document.getElementById('short-overlay');
+      const menu = document
+        .querySelector('[data-diffseek="filters"]')
+        ?.getBoundingClientRect();
+      const center = box.y + box.height / 2;
+      const glyph = el.querySelector('svg')?.getBoundingClientRect();
+      return {
+        centered: menu != null && Math.abs(center - menu.y) <= 1,
+        glyphInView:
+          glyph != null &&
+          glyph.y >= -1 &&
+          glyph.y + glyph.height <= window.innerHeight + 1,
+        inView:
+          box.y >= -1 &&
+          box.x >= -1 &&
+          box.y + box.height <= window.innerHeight + 1 &&
+          box.x + box.width <= window.innerWidth + 1,
+        hit: points.every(([x, y]) => el.contains(document.elementFromPoint(x, y))),
+        scrolls: (overlay?.scrollHeight ?? 0) > (overlay?.clientHeight ?? 0),
+      };
+    });
   expect(await visible()).toEqual({
     centered: true,
     glyphInView: true,
@@ -703,7 +724,9 @@ test('keeps Reset filters visible when a short viewport constrains the menu', as
   });
 });
 
-test('scrolls a tall menu in GitHub\'s overlay only, down to its last row', async ({ extension: { openPull } }) => {
+test("scrolls a tall menu in GitHub's overlay only, down to its last row", async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(15);
   await page.setViewportSize({ width: 1280, height: 240 });
   await page.getByLabel('Filter options').click();
@@ -713,7 +736,10 @@ test('scrolls a tall menu in GitHub\'s overlay only, down to its last row', asyn
     const menu = document.querySelector('[data-diffseek-menu-owned="true"]');
     const overlay = document.createElement('div');
     overlay.id = 'overlay';
-    overlay.setAttribute('style', 'position: fixed; top: 40px; left: 0; max-height: calc(100vh - 40px); overflow: auto');
+    overlay.setAttribute(
+      'style',
+      'position: fixed; top: 40px; left: 0; max-height: calc(100vh - 40px); overflow: auto',
+    );
     menu?.before(overlay);
     if (menu) overlay.append(menu);
   });
@@ -734,7 +760,9 @@ test('scrolls a tall menu in GitHub\'s overlay only, down to its last row', asyn
   await expect(last).not.toHaveAttribute('aria-checked', before ?? '');
 });
 
-test('keeps the pointer inside the row on its way to "only"', async ({ extension: { openPull } }) => {
+test('keeps the pointer inside the row on its way to "only"', async ({
+  extension: { openPull },
+}) => {
   const page = await openPull(16);
   await page.getByLabel('Filter options').click();
   const row = page.locator(
@@ -746,15 +774,22 @@ test('keeps the pointer inside the row on its way to "only"', async ({ extension
   const y = only.y + only.height / 2;
   const outside = await page.evaluate(
     ({ from, to, y: line }) => {
-      const target = document.querySelector('[data-filter-kind="groups"][data-filter-value="Docs"]');
+      const target = document.querySelector(
+        '[data-filter-kind="groups"][data-filter-value="Docs"]',
+      );
       const docsRow = target?.closest('.diffseek-menu-row');
       const misses: number[] = [];
       for (let x = from; x <= to; x += 1) {
-        if (document.elementFromPoint(x, line)?.closest('.diffseek-menu-row') !== docsRow) misses.push(x);
+        if (document.elementFromPoint(x, line)?.closest('.diffseek-menu-row') !== docsRow)
+          misses.push(x);
       }
       return misses;
     },
-    { from: Math.round(item.x + item.width / 2), to: Math.round(only.x + only.width / 2), y },
+    {
+      from: Math.round(item.x + item.width / 2),
+      to: Math.round(only.x + only.width / 2),
+      y,
+    },
   );
   expect(outside).toEqual([]);
 });
@@ -822,7 +857,9 @@ const themeCases = [
 ] as const;
 
 for (const theme of themeCases) {
-  test(`follows GitHub's theme attributes: ${theme.name}`, async ({ extension: { openPull } }) => {
+  test(`follows GitHub's theme attributes: ${theme.name}`, async ({
+    extension: { openPull },
+  }) => {
     const page = await openPull(1);
     await page.getByLabel('Filter options').click();
     const filters = page.locator('[data-diffseek="filters"]');

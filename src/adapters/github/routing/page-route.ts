@@ -20,16 +20,11 @@ export function isSignedOut(root: Document): boolean {
  * GitHub sends visitors who cannot use the changes route back to
  * `/files?new_files_changed=true`; redirecting again would loop.
  */
-export function changesPathFromClassic(
-  pathname: string,
-  search = '',
-): string | null {
+export function changesPathFromClassic(pathname: string, search = ''): string | null {
   if (new URLSearchParams(search).get('new_files_changed') === 'true') {
     return null;
   }
-  const match = pathname.match(
-    /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/files\/?$/,
-  );
+  const match = pathname.match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/files\/?$/);
   const owner = match?.[1];
   const repo = match?.[2];
   const pull = match?.[3];
@@ -40,9 +35,7 @@ export function changesPathFromClassic(
 }
 
 export function reviewFromPath(pathname: string): ReviewRef | null {
-  const match = pathname.match(
-    /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/changes\/?$/,
-  );
+  const match = pathname.match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/changes\/?$/);
   const owner = match?.[1];
   const repo = match?.[2];
   const pullText = match?.[3];

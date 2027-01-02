@@ -120,23 +120,27 @@ describe('live-perf helpers', () => {
     expect(
       rebuildFailures({ ...fast, panelRebuilds: 2 }, defaultLivePerfBudgets({})),
     ).toEqual(['cold panelRebuilds 2 > 1']);
-    expect(rebuildFailures({ ...slow, scenario: 'warm' }, defaultLivePerfBudgets({}))).toEqual(
-      [],
-    );
     expect(
-      rebuildFailures({ ...slow, scenario: 'warm', panelRebuilds: 1 }, defaultLivePerfBudgets({})),
+      rebuildFailures({ ...slow, scenario: 'warm' }, defaultLivePerfBudgets({})),
     ).toEqual([]);
-    expect(actionFailures('mark-viewed', { ...fast, treeRebuilds: 1 }, defaultLivePerfBudgets({}))).toEqual([
-      'mark-viewed treeRebuilds 1 > 0',
-      'mark-viewed reconciles 6 > 4',
-    ]);
+    expect(
+      rebuildFailures(
+        { ...slow, scenario: 'warm', panelRebuilds: 1 },
+        defaultLivePerfBudgets({}),
+      ),
+    ).toEqual([]);
+    expect(
+      actionFailures(
+        'mark-viewed',
+        { ...fast, treeRebuilds: 1 },
+        defaultLivePerfBudgets({}),
+      ),
+    ).toEqual(['mark-viewed treeRebuilds 1 > 0', 'mark-viewed reconciles 6 > 4']);
     expect(hotLossFailures({ ...slow, scenario: 'hot' })).toEqual([]);
     expect(hotLossFailures({ ...slow, scenario: 'hot', panelNetLoss: 4 })).toEqual([
       'hot panelNetLoss 4 > 0',
     ]);
-    expect(medianBudgetFailures([], defaultLivePerfBudgets({}))).toEqual([
-      'no samples',
-    ]);
+    expect(medianBudgetFailures([], defaultLivePerfBudgets({}))).toEqual(['no samples']);
     expect(medianBudgetFailures([slow, slow, slow], defaultLivePerfBudgets({}))).toEqual([
       'cold firstRenderSeconds 50 > 4.5',
       'cold menuOpenSeconds 20 > 2.1',
@@ -145,14 +149,23 @@ describe('live-perf helpers', () => {
       'cold domMutations 20000 > 4',
     ]);
     const githubChurn = emptyChurnSamples();
-    const churn = { mutations: 40, panelsRemoved: 8, panelsReadded: 8, treeRowsRemoved: 0, treeRowsReadded: 0 };
-    githubChurn['mark-viewed'] = { extension: [churn, { ...churn, mutations: 60 }], control: [{ ...churn, mutations: 30 }] };
+    const churn = {
+      mutations: 40,
+      panelsRemoved: 8,
+      panelsReadded: 8,
+      treeRowsRemoved: 0,
+      treeRowsReadded: 0,
+    };
+    githubChurn['mark-viewed'] = {
+      extension: [churn, { ...churn, mutations: 60 }],
+      control: [{ ...churn, mutations: 30 }],
+    };
     githubChurn.unmark.extension.push(churn);
     const budgets = defaultLivePerfBudgets({});
     budgets.githubChurn['mark-viewed'].mutations = 19;
-    expect(githubChurnFailures('mark-viewed', githubChurn['mark-viewed'], budgets)).toEqual([
-      'mark-viewed mutations over GitHub alone 20 > 19',
-    ]);
+    expect(
+      githubChurnFailures('mark-viewed', githubChurn['mark-viewed'], budgets),
+    ).toEqual(['mark-viewed mutations over GitHub alone 20 > 19']);
     expect(githubChurnFailures('cold', githubChurn.cold, budgets)).toEqual([]);
     const summary = livePerfSummary({
       prUrl: 'https://example.test',
@@ -167,7 +180,9 @@ describe('live-perf helpers', () => {
     expect(summary).toContain('tree rebuilds');
     expect(summary).toContain('| cold | 3 | 0 | 0 | 3 |');
     expect(summary).toContain('| restored | 3 | 0 | 0 | 3 |');
-    expect(summary).toContain('| mark-viewed | 50 / 30 / 20 | 8 / 8 / 0 | 8 / 8 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |');
+    expect(summary).toContain(
+      '| mark-viewed | 50 / 30 / 20 | 8 / 8 / 0 | 8 / 8 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |',
+    );
     expect(summary).toContain('| unmark | 40 / 0 / 40 |');
   });
 
@@ -193,9 +208,13 @@ describe('live-perf helpers', () => {
       panelNetLoss: 0,
       requests: emptyGithubRequestCounts(),
     };
-    expect(medianBudgetFailures([unmark], budgets)).toEqual(['unmark panelsSeconds 2 > 1.5']);
+    expect(medianBudgetFailures([unmark], budgets)).toEqual([
+      'unmark panelsSeconds 2 > 1.5',
+    ]);
     expect(rebuildFailures(unmark, budgets)).toEqual(['unmark treeRebuilds 1 > 0']);
-    expect(budgets.scenarios.coldMark).toEqual(defaultLivePerfBudgets({}).scenarios.coldMark);
+    expect(budgets.scenarios.coldMark).toEqual(
+      defaultLivePerfBudgets({}).scenarios.coldMark,
+    );
   });
 
   it('parses storageState cookies and inline JSON secrets', () => {

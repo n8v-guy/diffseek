@@ -52,54 +52,45 @@ describe('filter facets', () => {
     const selected = emptyFacetExclusions();
     selected.set('groups', new Set(['Unavailable']));
 
-    expect(facetChoices('groups', groups('groups', labels), selected.get('groups'))).toEqual([
-      'Tests',
-      'Unavailable',
-    ]);
+    expect(
+      facetChoices('groups', groups('groups', labels), selected.get('groups')),
+    ).toEqual(['Tests', 'Unavailable']);
   });
 
   it('sorts mapped languages before unmapped extensions and fallbacks', () => {
     const selected = emptyFacetExclusions();
     const choices: FileLabel[] = [
-        { facet: 'languages', value: 'No extension' },
-        { facet: 'languages', value: 'zsh' },
-        { facet: 'languages', value: 'typescript', fromLinguistLanguage: true },
-        { facet: 'languages', value: 'CSS', fromLinguistLanguage: true },
-        { facet: 'languages', value: 'bash' },
-        { facet: 'languages', value: 'YAML' },
-        { facet: 'owners', value: 'Unmapped' },
-        { facet: 'owners', value: '@zeta' },
-        { facet: 'owners', value: '@Alpha' },
-        { facet: 'owners', value: '@beta' },
-        { facet: 'groups', value: 'No group' },
-        { facet: 'groups', value: 'Tests' },
-        { facet: 'groups', value: 'Code' },
+      { facet: 'languages', value: 'No extension' },
+      { facet: 'languages', value: 'zsh' },
+      { facet: 'languages', value: 'typescript', fromLinguistLanguage: true },
+      { facet: 'languages', value: 'CSS', fromLinguistLanguage: true },
+      { facet: 'languages', value: 'bash' },
+      { facet: 'languages', value: 'YAML' },
+      { facet: 'owners', value: 'Unmapped' },
+      { facet: 'owners', value: '@zeta' },
+      { facet: 'owners', value: '@Alpha' },
+      { facet: 'owners', value: '@beta' },
+      { facet: 'groups', value: 'No group' },
+      { facet: 'groups', value: 'Tests' },
+      { facet: 'groups', value: 'Code' },
     ];
 
-    expect(facetChoices('languages', groups('languages', choices), selected.get('languages'))).toEqual([
-      'CSS',
-      'typescript',
-      'bash',
-      'YAML',
-      'zsh',
-      'No extension',
-    ]);
-    expect(facetChoices('owners', groups('owners', choices), selected.get('owners'))).toEqual([
-      '@Alpha',
-      '@beta',
-      '@zeta',
-      'Unmapped',
-    ]);
-    expect(facetChoices('groups', groups('groups', choices), selected.get('groups'))).toEqual([
-      'Code',
-      'Tests',
-      'No group',
-    ]);
+    expect(
+      facetChoices('languages', groups('languages', choices), selected.get('languages')),
+    ).toEqual(['CSS', 'typescript', 'bash', 'YAML', 'zsh', 'No extension']);
+    expect(
+      facetChoices('owners', groups('owners', choices), selected.get('owners')),
+    ).toEqual(['@Alpha', '@beta', '@zeta', 'Unmapped']);
+    expect(
+      facetChoices('groups', groups('groups', choices), selected.get('groups')),
+    ).toEqual(['Code', 'Tests', 'No group']);
   });
 });
 
 function groups(facet: FileLabel['facet'], items: FileLabel[]) {
-  return new Map(items.filter((label) => label.facet === facet).map((label) => [
-    label.value, { order: facetSortGroup(facet, label) },
-  ]));
+  return new Map(
+    items
+      .filter((label) => label.facet === facet)
+      .map((label) => [label.value, { order: facetSortGroup(facet, label) }]),
+  );
 }

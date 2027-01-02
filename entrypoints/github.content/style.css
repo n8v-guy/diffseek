@@ -290,8 +290,12 @@
 }
 
 /* No file tree means the page is unsupported. Keep the node and hide it. */
-html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigger][aria-expanded='false']) > [data-diffseek='filter-button-reset'],
-html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigger]:not([aria-expanded])) > [data-diffseek='filter-button-reset'] {
+html[data-diffseek-filtered]
+  :not(body, html):has(> [data-diffseek-filter-trigger][aria-expanded='false'])
+  > [data-diffseek='filter-button-reset'],
+html[data-diffseek-filtered]
+  :not(body, html):has(> [data-diffseek-filter-trigger]:not([aria-expanded]))
+  > [data-diffseek='filter-button-reset'] {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -303,8 +307,10 @@ html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigge
   outline-offset: 1px;
 }
 
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:hover:enabled,
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:focus-visible {
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:hover:enabled,
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:focus-visible {
   background: var(--diffseek-background);
   box-shadow: inset 0 0 0 1px var(--diffseek-border);
   padding-left: 0.5rem;
@@ -312,17 +318,24 @@ html[data-diffseek-filtered] :not(body, html):has(> [data-diffseek-filter-trigge
   width: max-content;
 }
 
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:hover:enabled {
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:hover:enabled {
   background: var(--diffseek-hover);
 }
 
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:hover:enabled > span,
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:focus-visible > span {
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:hover:enabled
+  > span,
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:focus-visible
+  > span {
   display: inline;
 }
 
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:hover:enabled::before,
-[data-diffseek='filters'] > button.diffseek-reset-filters[data-reset-filters]:focus-visible::before {
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:hover:enabled::before,
+[data-diffseek='filters']
+  > button.diffseek-reset-filters[data-reset-filters]:focus-visible::before {
   content: none;
 }
 

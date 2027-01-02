@@ -47,9 +47,7 @@ type ReviewApp = {
   stop: () => void;
 };
 
-export async function startReviewApp(
-  options: ReviewAppOptions = {},
-): Promise<ReviewApp> {
+export async function startReviewApp(options: ReviewAppOptions = {}): Promise<ReviewApp> {
   const root = options.root ?? document;
   const pathname = options.pathname ?? (() => location.pathname);
   const search = options.search ?? (() => location.search);
@@ -68,8 +66,7 @@ export async function startReviewApp(
       ((review, read) =>
         refreshDefaultMetadata(review, { ...read, resolveHead: resolvePullHead })),
     readPull:
-      options.readPull ??
-      ((review, base, read) => readPullMetadata(review, base, read)),
+      options.readPull ?? ((review, base, read) => readPullMetadata(review, base, read)),
     markFile: options.markFile ?? markViewed,
     readFilterDefaults: options.readFilterDefaults ?? readFilterDefaults,
     writeFilterDefaults: options.writeFilterDefaults ?? writeFilterDefaults,

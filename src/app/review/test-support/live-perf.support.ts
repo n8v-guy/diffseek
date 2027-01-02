@@ -20,7 +20,14 @@ export const expectedGeneratedTotal = 87;
  * at a click on the pull in the repository's list, from filters set on the
  * hot load, and ends like hot with those filters back.
  */
-export const livePerfScenarios = ['cold', 'warm', 'hot', 'coldMark', 'unmark', 'restored'] as const;
+export const livePerfScenarios = [
+  'cold',
+  'warm',
+  'hot',
+  'coldMark',
+  'unmark',
+  'restored',
+] as const;
 
 export type LivePerfScenario = (typeof livePerfScenarios)[number];
 
@@ -37,7 +44,10 @@ export type ChurnSamples = { extension: GithubChurn[]; control: GithubChurn[] };
 
 export function emptyChurnSamples(): Record<LiveStep, ChurnSamples> {
   return Object.fromEntries(
-    liveSteps.map((step): [LiveStep, ChurnSamples] => [step, { extension: [], control: [] }]),
+    liveSteps.map((step): [LiveStep, ChurnSamples] => [
+      step,
+      { extension: [], control: [] },
+    ]),
   ) as Record<LiveStep, ChurnSamples>;
 }
 
@@ -130,9 +140,33 @@ export function defaultLivePerfBudgets(
     warmPanelRebuilds: numberEnv(env.DIFFSEEK_LIVE_BUDGET_WARM_PANEL_REBUILDS, 1),
     // Scenario limits use the same 28-day rule as the three main loads.
     scenarios: {
-      coldMark: scenarioLimits(env, 'COLD_MARK', { firstRenderSeconds: 4.0, menuOpenSeconds: 2.1, panelsSeconds: 24.2, reconciles: 78, domMutations: 19, treeRebuilds: 0, panelRebuilds: 0 }),
-      unmark: scenarioLimits(env, 'UNMARK', { firstRenderSeconds: 5.4, menuOpenSeconds: 0, panelsSeconds: 6.0, reconciles: 1, domMutations: 2, treeRebuilds: 0, panelRebuilds: 0 }),
-      restored: scenarioLimits(env, 'RESTORED', { firstRenderSeconds: 3.5, menuOpenSeconds: 2.0, panelsSeconds: 23.5, reconciles: 41, domMutations: 18, treeRebuilds: 1, panelRebuilds: 1 }),
+      coldMark: scenarioLimits(env, 'COLD_MARK', {
+        firstRenderSeconds: 4.0,
+        menuOpenSeconds: 2.1,
+        panelsSeconds: 24.2,
+        reconciles: 78,
+        domMutations: 19,
+        treeRebuilds: 0,
+        panelRebuilds: 0,
+      }),
+      unmark: scenarioLimits(env, 'UNMARK', {
+        firstRenderSeconds: 5.4,
+        menuOpenSeconds: 0,
+        panelsSeconds: 6.0,
+        reconciles: 1,
+        domMutations: 2,
+        treeRebuilds: 0,
+        panelRebuilds: 0,
+      }),
+      restored: scenarioLimits(env, 'RESTORED', {
+        firstRenderSeconds: 3.5,
+        menuOpenSeconds: 2.0,
+        panelsSeconds: 23.5,
+        reconciles: 41,
+        domMutations: 18,
+        treeRebuilds: 1,
+        panelRebuilds: 1,
+      }),
     },
     // Highest observed per-run differences of medians from GitHub-only medians
     // in the last 28 days. Both samples end on GitHub's own viewed count;
@@ -231,8 +265,7 @@ export function isExtensionMetadataRequest(url: string): boolean {
   }
   if (/\/pull\/\d+\/commits\/?$/.test(parsed.pathname)) return true;
   return (
-    parsed.pathname.endsWith('/.gitattributes') ||
-    parsed.pathname.endsWith('/CODEOWNERS')
+    parsed.pathname.endsWith('/.gitattributes') || parsed.pathname.endsWith('/CODEOWNERS')
   );
 }
 
@@ -272,13 +305,20 @@ function medianCounts<K extends string>(
   rows: readonly Record<K, number>[],
 ): Record<K, number> {
   const result = { ...empty };
-  for (const key of Object.keys(empty) as K[]) result[key] = median(rows.map((row) => row[key]));
+  for (const key of Object.keys(empty) as K[])
+    result[key] = median(rows.map((row) => row[key]));
   return result;
 }
 
 /** Extension median minus GitHub-only median. A step GitHub has no native form of has no control. */
 function churnMedians({ extension, control }: ChurnSamples) {
-  const empty = { mutations: 0, panelsRemoved: 0, panelsReadded: 0, treeRowsRemoved: 0, treeRowsReadded: 0 };
+  const empty = {
+    mutations: 0,
+    panelsRemoved: 0,
+    panelsReadded: 0,
+    treeRowsRemoved: 0,
+    treeRowsReadded: 0,
+  };
   const withDiffseek = medianCounts(empty, extension);
   const github = medianCounts(empty, control);
   const difference = { ...empty };
@@ -297,7 +337,10 @@ export function githubChurnFailures(
   const limits = budgets.githubChurn[step];
   return churnLimited
     .filter((metric) => difference[metric] > limits[metric])
-    .map((metric) => `${step} ${metric} over GitHub alone ${difference[metric]} > ${limits[metric]}`);
+    .map(
+      (metric) =>
+        `${step} ${metric} over GitHub alone ${difference[metric]} > ${limits[metric]}`,
+    );
 }
 
 export function medianSample(samples: readonly LivePerfSample[]): LivePerfSample {
@@ -361,10 +404,14 @@ export function rebuildFailures(
   const limits = limitsFor(sample.scenario, budgets);
   const failures: string[] = [];
   if (sample.treeRebuilds > limits.treeRebuilds) {
-    failures.push(`${sample.scenario} treeRebuilds ${sample.treeRebuilds} > ${limits.treeRebuilds}`);
+    failures.push(
+      `${sample.scenario} treeRebuilds ${sample.treeRebuilds} > ${limits.treeRebuilds}`,
+    );
   }
   if (sample.panelRebuilds > limits.panelRebuilds) {
-    failures.push(`${sample.scenario} panelRebuilds ${sample.panelRebuilds} > ${limits.panelRebuilds}`);
+    failures.push(
+      `${sample.scenario} panelRebuilds ${sample.panelRebuilds} > ${limits.panelRebuilds}`,
+    );
   }
   return failures;
 }
@@ -389,13 +436,26 @@ export function medianBudgetFailures(
   if (samples.length === 0) return ['no samples'];
   const sample = medianSample(samples);
   const limits = limitsFor(sample.scenario, budgets);
-  return (['firstRenderSeconds', 'menuOpenSeconds', 'panelsSeconds', 'reconciles', 'domMutations'] as const)
+  return (
+    [
+      'firstRenderSeconds',
+      'menuOpenSeconds',
+      'panelsSeconds',
+      'reconciles',
+      'domMutations',
+    ] as const
+  )
     .filter((metric) => sample[metric] > limits[metric])
-    .map((metric) => `${sample.scenario} ${metric} ${sample[metric]} > ${limits[metric]}`);
+    .map(
+      (metric) => `${sample.scenario} ${metric} ${sample[metric]} > ${limits[metric]}`,
+    );
 }
 
 export function livePerfSummary(
-  report: { prUrl: string; githubChurn: Record<LiveStep, ChurnSamples> } & Record<LivePerfScenario, LivePerfSample[]>,
+  report: { prUrl: string; githubChurn: Record<LiveStep, ChurnSamples> } & Record<
+    LivePerfScenario,
+    LivePerfSample[]
+  >,
 ): string {
   const churnRows = liveSteps.map((step) => {
     const { withDiffseek, github, difference } = churnMedians(report.githubChurn[step]);
@@ -497,7 +557,10 @@ function githubRequestKind(url: string): 'search' | 'metadata' | 'other' | null 
   const github = parsed.hostname === 'github.com';
   const rawHost = parsed.hostname === 'raw.githubusercontent.com';
   if (!github && !rawHost) return null;
-  if (github && (parsed.pathname === '/search' || parsed.pathname.startsWith('/search/'))) {
+  if (
+    github &&
+    (parsed.pathname === '/search' || parsed.pathname.startsWith('/search/'))
+  ) {
     return 'search';
   }
   if (isRawOrBlobMetadata(parsed)) return 'metadata';

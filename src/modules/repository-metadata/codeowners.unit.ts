@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  ownersForPath,
-  parseCodeowners,
-} from './codeowners';
+import { ownersForPath, parseCodeowners } from './codeowners';
 
 const rules = parseCodeowners(`
 # global fallback
@@ -18,18 +15,13 @@ apps/ @apps
 
 describe('CODEOWNERS', () => {
   it('uses the last matching rule and multiple owners', () => {
-    expect(ownersForPath('src/app.ts', rules)).toEqual([
-      '@global-1',
-      '@global-2',
-    ]);
+    expect(ownersForPath('src/app.ts', rules)).toEqual(['@global-1', '@global-2']);
     expect(ownersForPath('src/app.js', rules)).toEqual(['@javascript']);
   });
 
   it('implements root, directory, and non-recursive wildcard semantics', () => {
     expect(ownersForPath('build/logs/app.txt', rules)).toEqual(['@build']);
-    expect(ownersForPath('nested/build/logs/app.txt', rules)).toEqual([
-      '@logs',
-    ]);
+    expect(ownersForPath('nested/build/logs/app.txt', rules)).toEqual(['@logs']);
     expect(ownersForPath('docs/guide.md', rules)).toEqual(['docs@example.com']);
     expect(ownersForPath('docs/deep/guide.md', rules)).toEqual([
       '@global-1',

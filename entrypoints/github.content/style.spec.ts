@@ -119,7 +119,6 @@ function appliedPalette(theme: (typeof themeCases)[number]): {
   return { background: computed.backgroundColor, color: computed.color };
 }
 
-
 function setThemeAttribute(
   root: HTMLElement,
   name: 'data-light-theme' | 'data-dark-theme',

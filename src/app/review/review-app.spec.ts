@@ -52,15 +52,13 @@ type Overrides = Omit<AppOptions, 'readPull'> & {
   ) => Promise<RepositoryMetadata>;
 };
 
-function reviewApp(
-  extra: Overrides = {},
-  pathname: () => string = () => changesPath,
-) {
+function reviewApp(extra: Overrides = {}, pathname: () => string = () => changesPath) {
   const readImmediate = extra.readImmediate ?? (async () => emptyMetadata);
   const { readPull = async (_review, base) => base.metadata, ...rest } = extra;
   return startReviewApp({
     readImmediate,
-    refreshDefault: async () => loadedDefault(await readImmediate({ owner: 'octo', repo: 'repo' })),
+    refreshDefault: async () =>
+      loadedDefault(await readImmediate({ owner: 'octo', repo: 'repo' })),
     root: document,
     pathname,
     ...rest,
@@ -104,11 +102,14 @@ function viewedMenuCount(): string | undefined {
 
 function streamTreeItem(path: string): Promise<void> {
   return nextReconcile(() => {
-    document.querySelector('[role="tree"]')?.insertAdjacentHTML('beforeend', `
+    document.querySelector('[role="tree"]')?.insertAdjacentHTML(
+      'beforeend',
+      `
       <li id="${path}" role="treeitem" aria-label="${path}">
         <div class="tree-item-visual" aria-hidden="true"><svg class="octicon octicon-file-added"></svg></div>
         <a href="#diff-${path.replaceAll(/\W/g, '-')}">${path}</a>
-      </li>`);
+      </li>`,
+    );
   });
 }
 
@@ -131,10 +132,7 @@ function signalled<Args extends unknown[], Result>(
  * of polling; the timeout
  * only fails a wait whose event never comes.
  */
-async function until(
-  check: () => unknown,
-  guardMs = 4_000,
-): Promise<void> {
+async function until(check: () => unknown, guardMs = 4_000): Promise<void> {
   let lastError: unknown;
   const passes = async () => {
     try {
@@ -190,7 +188,9 @@ async function until(
     calls.addEventListener('call', recheck);
     const timer = setTimeout(() => {
       finish();
-      reject(lastError instanceof Error ? lastError : new Error('until: condition never held'));
+      reject(
+        lastError instanceof Error ? lastError : new Error('until: condition never held'),
+      );
     }, guardMs);
     recheck();
   });
@@ -260,11 +260,16 @@ describe('review app lifecycle', () => {
     let resolveDefault = (_value: DefaultMetadata): void => undefined;
     let resolvePull = (_value: RepositoryMetadata): void => undefined;
     const refreshDefault = vi.fn(
-      () => new Promise<DefaultMetadata>((resolve) => { resolveDefault = resolve; }),
+      () =>
+        new Promise<DefaultMetadata>((resolve) => {
+          resolveDefault = resolve;
+        }),
     );
     const readPull = vi.fn(
       (_review: unknown, _base: DefaultMetadata) =>
-        new Promise<RepositoryMetadata>((resolve) => { resolvePull = resolve; }),
+        new Promise<RepositoryMetadata>((resolve) => {
+          resolvePull = resolve;
+        }),
     );
     const app = await reviewApp({
       readImmediate: async () => ({
@@ -277,7 +282,9 @@ describe('review app lifecycle', () => {
 
     expect(document.querySelector('[data-filter-value="cached"]')).not.toBeNull();
     expect(readPull).not.toHaveBeenCalled();
-    resolveDefault(loadedDefault({ codeowners: '', attributes: 'src/** group=default' }, true, files));
+    resolveDefault(
+      loadedDefault({ codeowners: '', attributes: 'src/** group=default' }, true, files),
+    );
     await until(() => expect(readPull).toHaveBeenCalledOnce());
     expect(readPull.mock.calls[0]?.[1].cache.files).toEqual(files);
     await until(() => {
@@ -306,11 +313,15 @@ describe('review app lifecycle', () => {
         '{"repository":{"ownerLogin":"octo","name":"repo","defaultBranch":"main"}}</script>',
     );
     const readImmediate = vi.fn(async (_repository: RepositoryRef) => emptyMetadata);
-    const refreshDefault = vi.fn(async (_review: RepositoryRef) => loadedDefault(emptyMetadata));
+    const refreshDefault = vi.fn(async (_review: RepositoryRef) =>
+      loadedDefault(emptyMetadata),
+    );
     const app = await reviewApp({ readImmediate, refreshDefault });
 
     expect(readImmediate.mock.calls[0]?.[0]).toMatchObject({ branch: 'release' });
-    await until(() => expect(refreshDefault.mock.calls[0]?.[0]).toMatchObject({ branch: 'release' }));
+    await until(() =>
+      expect(refreshDefault.mock.calls[0]?.[0]).toMatchObject({ branch: 'release' }),
+    );
     app.stop();
   });
 
@@ -335,9 +346,7 @@ describe('review app lifecycle', () => {
     await until(() =>
       expect(
         document
-          .querySelector(
-            '[data-filter-kind="generated"][data-filter-value="true"]',
-          )
+          .querySelector('[data-filter-kind="generated"][data-filter-value="true"]')
           ?.getAttribute('aria-checked'),
       ).toBe('mixed'),
     );
@@ -347,9 +356,11 @@ describe('review app lifecycle', () => {
 
   it('classifies from cached metadata on the first render', async () => {
     openMenu();
-    const refreshDefault = vi.fn().mockResolvedValue(
-      loadedDefault({ codeowners: '*.ts @cached', attributes: 'src/** group=Code' }),
-    );
+    const refreshDefault = vi
+      .fn()
+      .mockResolvedValue(
+        loadedDefault({ codeowners: '*.ts @cached', attributes: 'src/** group=Code' }),
+      );
     const app = await reviewApp({
       readImmediate: async () => ({
         codeowners: '*.ts @cached',
@@ -419,12 +430,15 @@ describe('review app lifecycle', () => {
     const replacement = row.cloneNode(true) as HTMLElement;
     try {
       await nextReconcile(() => row.replaceWith(replacement));
-      const action = replacement.querySelector<HTMLElement>('[data-diffseek-viewed-action]');
+      const action = replacement.querySelector<HTMLElement>(
+        '[data-diffseek-viewed-action]',
+      );
       action?.click();
       await until(() => expect(native.getAttribute('aria-pressed')).toBe('true'));
       await until(() =>
-        expect(document.querySelector('[data-diffseek="snackbar"]')?.textContent)
-          .toBe('File marked viewed'),
+        expect(document.querySelector('[data-diffseek="snackbar"]')?.textContent).toBe(
+          'File marked viewed',
+        ),
       );
     } finally {
       app.stop();
@@ -478,9 +492,10 @@ describe('metadata refresh', () => {
     const shown: FilterDefaults = { hidden: new Set(), viewed: new Set() };
     let resolveDefault = (_value: DefaultMetadata): void => undefined;
     const refreshDefault = vi.fn(
-      () => new Promise<DefaultMetadata>((resolve) => {
-        resolveDefault = resolve;
-      }),
+      () =>
+        new Promise<DefaultMetadata>((resolve) => {
+          resolveDefault = resolve;
+        }),
     );
     const settled = vi.fn();
     using frame = vi.spyOn(window, 'requestAnimationFrame');
@@ -506,12 +521,16 @@ describe('metadata refresh', () => {
   });
 
   it('reconciles when generated files are auto-viewed even if the metadata is unchanged', async () => {
-    const autoView: FilterDefaults = { hidden: new Set(), viewed: new Set(['generated']) };
+    const autoView: FilterDefaults = {
+      hidden: new Set(),
+      viewed: new Set(['generated']),
+    };
     let resolveDefault = (_value: DefaultMetadata): void => undefined;
     const refreshDefault = vi.fn(
-      () => new Promise<DefaultMetadata>((resolve) => {
-        resolveDefault = resolve;
-      }),
+      () =>
+        new Promise<DefaultMetadata>((resolve) => {
+          resolveDefault = resolve;
+        }),
     );
     const app = await reviewApp({
       refreshDefault: signalled(refreshDefault),
@@ -520,7 +539,9 @@ describe('metadata refresh', () => {
     });
     await until(() => expect(refreshDefault).toHaveBeenCalledOnce());
     const requestFrame = signalled(window.requestAnimationFrame.bind(window));
-    using frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(requestFrame);
+    using frame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation(requestFrame);
     resolveDefault(loadedDefault(emptyMetadata));
     await until(() => expect(frame).toHaveBeenCalledOnce());
     app.stop();
@@ -698,14 +719,10 @@ describe('review app reuse invariants', () => {
     });
 
     expect(
-      document.querySelector(
-        '[data-filter-kind="generated"][data-filter-value="true"]',
-      ),
+      document.querySelector('[data-filter-kind="generated"][data-filter-value="true"]'),
     ).not.toBeNull();
     expect(
-      document.querySelector(
-        '[data-filter-kind="groups"][data-filter-value="Code"]',
-      ),
+      document.querySelector('[data-filter-kind="groups"][data-filter-value="Code"]'),
     ).not.toBeNull();
     app.stop();
   });
@@ -756,8 +773,7 @@ describe('review app reuse invariants', () => {
 
   it('repairs an owned menu after GitHub replaces its children', async () => {
     openMenu();
-    const app = await reviewApp({
-    });
+    const app = await reviewApp({});
 
     await until(() =>
       expect(document.querySelector('[data-diffseek="filters"]')).not.toBeNull(),
@@ -852,9 +868,7 @@ describe('fresh filter defaults', () => {
         `.diffseek-menu-row:has([data-filter-kind="${facet}"][data-filter-value="true"]) .diffseek-menu-count`,
       )?.textContent;
 
-    await until(() =>
-      expect(generated()?.getAttribute('aria-checked')).toBe('mixed'),
-    );
+    await until(() => expect(generated()?.getAttribute('aria-checked')).toBe('mixed'));
     expect(viewed()?.getAttribute('aria-checked')).toBe('mixed');
     expect(filteredOut('docs/readme.md')).toBe(true);
     expect(filteredOut('src/generated.ts')).toBe(true);
@@ -863,9 +877,7 @@ describe('fresh filter defaults', () => {
     expect(count('generated')).toBe('0/1');
 
     viewed()?.click();
-    await until(() =>
-      expect(filteredOut('docs/readme.md')).toBe(false),
-    );
+    await until(() => expect(filteredOut('docs/readme.md')).toBe(false));
     expect(viewed()?.getAttribute('aria-checked')).toBe('true');
     expect(filteredOut('src/generated.ts')).toBe(true);
 
@@ -875,23 +887,17 @@ describe('fresh filter defaults', () => {
       expect(filteredOut('src/generated.ts')).toBe(false);
     });
     expect(
-      document
-        .querySelector('[data-diffseek-always-read]')
-        ?.getAttribute('aria-pressed'),
+      document.querySelector('[data-diffseek-always-read]')?.getAttribute('aria-pressed'),
     ).toBe('false');
     expect(markFile).not.toHaveBeenCalled();
 
     generated()?.click();
     generated()?.click();
     generated()?.click();
-    await until(() =>
-      expect(generated()?.getAttribute('aria-checked')).toBe('true'),
-    );
+    await until(() => expect(generated()?.getAttribute('aria-checked')).toBe('true'));
     expect(markFile).not.toHaveBeenCalled();
     await until(async () =>
-      expect(
-        await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-      ).toEqual({
+      expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
         'diffseek:filter-defaults': { hidden: [], viewed: [] },
       }),
     );
@@ -909,15 +915,15 @@ describe('fresh filter defaults', () => {
 
     await until(() =>
       expect(
-        document.querySelector(
-          '[data-filter-kind="generated"][data-filter-value="true"]',
-        )?.getAttribute('aria-checked'),
+        document
+          .querySelector('[data-filter-kind="generated"][data-filter-value="true"]')
+          ?.getAttribute('aria-checked'),
       ).toBe('true'),
     );
     expect(
-      document.querySelector(
-        '[data-filter-kind="viewed"][data-filter-value="true"]',
-      )?.getAttribute('aria-checked'),
+      document
+        .querySelector('[data-filter-kind="viewed"][data-filter-value="true"]')
+        ?.getAttribute('aria-checked'),
     ).toBe('mixed');
     expect(filteredOut('docs/readme.md')).toBe(true);
     expect(filteredOut('src/generated.ts')).toBe(false);
@@ -954,8 +960,10 @@ describe('review app interactions', () => {
 
     gate.resolve(loaded);
     await until(() => expect(markFile).toHaveBeenCalledTimes(2));
-    expect(markFile.mock.calls.map(([, path]) => path))
-      .toEqual(['src/app.ts', 'src/new.ts']);
+    expect(markFile.mock.calls.map(([, path]) => path)).toEqual([
+      'src/app.ts',
+      'src/new.ts',
+    ]);
     expect(filteredOut('src/generated.ts')).toBe(false);
     app.stop();
   });
@@ -971,17 +979,15 @@ describe('review app interactions', () => {
     const markGate = new Promise<void>((resolve) => {
       releaseMark = resolve;
     });
-    const markFile = vi.fn(async (
-      snapshot: SupportedSnapshot,
-      path: string,
-      viewed: boolean,
-    ) => {
-      await markGate;
-      const control = snapshot.viewedControl(path);
-      control?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
-      control?.setAttribute('aria-pressed', String(viewed));
-      return true;
-    });
+    const markFile = vi.fn(
+      async (snapshot: SupportedSnapshot, path: string, viewed: boolean) => {
+        await markGate;
+        const control = snapshot.viewedControl(path);
+        control?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
+        control?.setAttribute('aria-pressed', String(viewed));
+        return true;
+      },
+    );
     openMenu();
     const app = await reviewApp({
       markFile: signalled(markFile),
@@ -997,9 +1003,7 @@ describe('review app interactions', () => {
     );
     expect(filteredOut('src/generated.ts')).toBe(true);
     expect(
-      document
-        .querySelector('[data-diffseek-always-read]')
-        ?.getAttribute('aria-pressed'),
+      document.querySelector('[data-diffseek-always-read]')?.getAttribute('aria-pressed'),
     ).toBe('true');
     await until(() =>
       expect(markFile).toHaveBeenCalledWith(
@@ -1015,17 +1019,13 @@ describe('review app interactions', () => {
     );
     generated?.click();
     expect(
-      document
-        .querySelector('[data-diffseek-always-read]')
-        ?.getAttribute('aria-pressed'),
+      document.querySelector('[data-diffseek-always-read]')?.getAttribute('aria-pressed'),
     ).toBe('true');
 
     releaseMark();
     await until(() =>
       expect(
-        document.querySelector(
-          '#diff-generated button[aria-label="Viewed"]',
-        ),
+        document.querySelector('#diff-generated button[aria-label="Viewed"]'),
       ).not.toBeNull(),
     );
     await until(() =>
@@ -1043,9 +1043,11 @@ describe('review app interactions', () => {
       ?.click();
     await until(() =>
       expect(
-        document.querySelector(
-          '[data-diffseek-menu-viewed-action][data-viewed-facet="generated"][data-viewed-value="true"]',
-        )?.getAttribute('aria-pressed'),
+        document
+          .querySelector(
+            '[data-diffseek-menu-viewed-action][data-viewed-facet="generated"][data-viewed-value="true"]',
+          )
+          ?.getAttribute('aria-pressed'),
       ).toBe('true'),
     );
     app.stop();
@@ -1061,59 +1063,93 @@ describe('review app interactions', () => {
       return true;
     });
     const toasts = () =>
-      [...document.querySelectorAll('[data-diffseek="snackbar"]')].map((toast) => toast.textContent);
+      [...document.querySelectorAll('[data-diffseek="snackbar"]')].map(
+        (toast) => toast.textContent,
+      );
     const app = await reviewApp({
       markFile: signalled(markFile),
-      ...metadataSource('src/generated.ts linguist-generated\nsrc/late.ts linguist-generated'),
+      ...metadataSource(
+        'src/generated.ts linguist-generated\nsrc/late.ts linguist-generated',
+      ),
     });
     await streamTreeItem('src/late.ts');
     await until(() => expect(markFile).toHaveBeenCalledTimes(1));
     // src/late.ts has no diff yet, so the run is not done.
     await until(() => {
-      expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull();
+      expect(
+        document.querySelector('#diff-generated button[aria-label="Viewed"]'),
+      ).not.toBeNull();
       expect(toasts()).toEqual(['Auto-view: marking generated files viewed…']);
     });
 
     await nextReconcile(() => {
-      document.body.insertAdjacentHTML('beforeend', `
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `
         <div id="diff-src-late-ts" role="region" aria-labelledby="heading-late">
           <div data-diff-header-wrapper="true">
             <button aria-label="Collapse file"></button>
             <h3 id="heading-late"><a href="#diff-src-late-ts"><code>src/late.ts</code></a></h3>
             <button aria-label="Not Viewed" aria-pressed="false">Viewed</button>
           </div>
-        </div>`);
+        </div>`,
+      );
     });
-    await until(() => expect(toasts()).toEqual(['Auto-view: generated files marked viewed']));
-    expect(markFile.mock.calls.map(([, path]) => path)).toEqual(['src/generated.ts', 'src/late.ts']);
+    await until(() =>
+      expect(toasts()).toEqual(['Auto-view: generated files marked viewed']),
+    );
+    expect(markFile.mock.calls.map(([, path]) => path)).toEqual([
+      'src/generated.ts',
+      'src/late.ts',
+    ]);
     app.stop();
   });
 
   it('marks generated files when auto-view turns on and stops when it turns off', async () => {
-    const markFile = vi.fn(async (snapshot: SupportedSnapshot, path: string, viewed: boolean) => {
-      snapshot.viewedControl(path)?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
-      snapshot.viewedControl(path)?.setAttribute('aria-pressed', String(viewed));
-      return true;
-    });
+    const markFile = vi.fn(
+      async (snapshot: SupportedSnapshot, path: string, viewed: boolean) => {
+        snapshot
+          .viewedControl(path)
+          ?.setAttribute('aria-label', viewed ? 'Viewed' : 'Not Viewed');
+        snapshot.viewedControl(path)?.setAttribute('aria-pressed', String(viewed));
+        return true;
+      },
+    );
     openMenu();
     const app = await reviewApp({
       markFile: signalled(markFile),
       ...metadataSource('src/generated.ts linguist-generated'),
     });
-    const alwaysRead = () => document.querySelector<HTMLButtonElement>('[data-diffseek-always-read]');
+    const alwaysRead = () =>
+      document.querySelector<HTMLButtonElement>('[data-diffseek-always-read]');
     await until(() => expect(alwaysRead()).not.toBeNull());
     alwaysRead()?.click();
-    await until(() => expect(markFile).toHaveBeenCalledWith(expect.anything(), 'src/generated.ts', true, expect.anything()));
+    await until(() =>
+      expect(markFile).toHaveBeenCalledWith(
+        expect.anything(),
+        'src/generated.ts',
+        true,
+        expect.anything(),
+      ),
+    );
     // The auto-view batch must finish before the toggle is clicked again.
     await until(() => {
-      expect(document.querySelector('#diff-generated button[aria-label="Viewed"]')).not.toBeNull();
-      expect(document.querySelector('[data-filter-kind="generated"][data-filter-value="true"]')?.hasAttribute('disabled')).toBe(false);
+      expect(
+        document.querySelector('#diff-generated button[aria-label="Viewed"]'),
+      ).not.toBeNull();
+      expect(
+        document
+          .querySelector('[data-filter-kind="generated"][data-filter-value="true"]')
+          ?.hasAttribute('disabled'),
+      ).toBe(false);
     });
     expect(alwaysRead()?.getAttribute('aria-pressed')).toBe('true');
     alwaysRead()?.click();
-    await until(async () => expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
-      'diffseek:filter-defaults': { hidden: [], viewed: [] },
-    }));
+    await until(async () =>
+      expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
+        'diffseek:filter-defaults': { hidden: [], viewed: [] },
+      }),
+    );
     const control = document.querySelector('#diff-generated button');
     await nextReconcile(() => {
       control?.setAttribute('aria-label', 'Not Viewed');
@@ -1129,8 +1165,7 @@ describe('review app interactions', () => {
       'diffseek:filter-defaults': { hidden: ['viewed'] },
     });
     openMenu();
-    const app = await reviewApp({
-    });
+    const app = await reviewApp({});
 
     const viewed = document.querySelector<HTMLButtonElement>(
       '[data-filter-kind="viewed"][data-filter-value="true"]',
@@ -1140,16 +1175,13 @@ describe('review app interactions', () => {
 
     viewed?.click();
     await until(async () => {
-      expect(
-        await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-      ).toEqual({
+      expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
         'diffseek:filter-defaults': { hidden: [], viewed: [] },
       });
       expect(filteredOut('docs/readme.md')).toBe(false);
     });
     expect(
-      [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)
-        ?.textContent,
+      [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)?.textContent,
     ).toBe('Shown');
 
     document
@@ -1163,9 +1195,7 @@ describe('review app interactions', () => {
       )
       ?.click();
     await until(async () =>
-      expect(
-        await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-      ).toEqual({
+      expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
         'diffseek:filter-defaults': {
           hidden: ['viewed'],
           viewed: [],
@@ -1173,13 +1203,14 @@ describe('review app interactions', () => {
       }),
     );
     expect(
-      document.querySelector<HTMLButtonElement>(
-        '[data-filter-kind="viewed"][data-filter-value="true"]',
-      )?.getAttribute('aria-checked'),
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-filter-kind="viewed"][data-filter-value="true"]',
+        )
+        ?.getAttribute('aria-checked'),
     ).toBe('mixed');
     expect(
-      [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)
-        ?.textContent,
+      [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)?.textContent,
     ).toBe('Always hidden');
     app.stop();
   });
@@ -1200,15 +1231,12 @@ describe('review app interactions', () => {
     });
 
     document
-      .querySelector<HTMLElement>(
-        '#src\\/app\\.ts [data-diffseek-viewed-action]',
-      )
+      .querySelector<HTMLElement>('#src\\/app\\.ts [data-diffseek-viewed-action]')
       ?.click();
 
     await until(() => {
       expect(
-        [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)
-          ?.textContent,
+        [...document.querySelectorAll('[data-diffseek="snackbar"]')].at(-1)?.textContent,
       ).toBe("Couldn't mark file viewed. Try again.");
     });
     expect(markFile).toHaveBeenCalledOnce();
@@ -1226,9 +1254,7 @@ describe('review app interactions', () => {
     });
 
     document
-      .querySelector<HTMLButtonElement>(
-        '#src\\/app\\.ts [data-diffseek-viewed-action]',
-      )
+      .querySelector<HTMLButtonElement>('#src\\/app\\.ts [data-diffseek-viewed-action]')
       ?.click();
     await until(() => expect(markFile).toHaveBeenCalledOnce());
     const action = enqueue.mock.results[0];
@@ -1241,9 +1267,7 @@ describe('review app interactions', () => {
     batch.resolve(false);
     await action.value;
 
-    expect(
-      document.querySelector('[data-diffseek="snackbars"]'),
-    ).toBeNull();
+    expect(document.querySelector('[data-diffseek="snackbars"]')).toBeNull();
     app.stop();
   });
 
@@ -1255,9 +1279,7 @@ describe('review app interactions', () => {
       ...metadataSource('src/** group=Code'),
     });
     await nextReconcile(() =>
-      document
-        .querySelector<HTMLButtonElement>('[data-filter-value="Code"]')
-        ?.click(),
+      document.querySelector<HTMLButtonElement>('[data-filter-value="Code"]')?.click(),
     );
     expect(filteredOut('src/app.ts')).toBe(true);
 
@@ -1268,9 +1290,7 @@ describe('review app interactions', () => {
 
     expect(filteredOut('docs/readme.md')).toBe(false);
     expect(
-      document.querySelector('[data-filter-value="Code"]')?.getAttribute(
-        'aria-checked',
-      ),
+      document.querySelector('[data-filter-value="Code"]')?.getAttribute('aria-checked'),
     ).toBe('true');
     app.stop();
   });
@@ -1281,13 +1301,9 @@ describe('review app interactions', () => {
       ...metadataSource('src/** group=Code'),
     });
     await nextReconcile(() =>
-      document
-        .querySelector<HTMLButtonElement>('[data-filter-value="Code"]')
-        ?.click(),
+      document.querySelector<HTMLButtonElement>('[data-filter-value="Code"]')?.click(),
     );
-    expect(
-      document.getElementById('diff-app')?.dataset.diffseekFilteredOut,
-    ).toBe('true');
+    expect(document.getElementById('diff-app')?.dataset.diffseekFilteredOut).toBe('true');
 
     await nextReconcile(() => {
       document.querySelector('[role="tree"]')?.remove();
@@ -1299,15 +1315,14 @@ describe('review app interactions', () => {
     expect(
       document.querySelector('#diff-config button')?.getAttribute('aria-label'),
     ).toBe('Collapse file');
-    expect(
-      document.querySelector('[data-diffseek="unavailable"]')?.textContent,
-    ).toBe('DiffSeek unavailable. No file tree on this page');
+    expect(document.querySelector('[data-diffseek="unavailable"]')?.textContent).toBe(
+      'DiffSeek unavailable. No file tree on this page',
+    );
     app.stop();
   });
 
   it('reconciles a native viewed state changed only through attributes', async () => {
-    const app = await reviewApp({
-    });
+    const app = await reviewApp({});
     const viewed = document.querySelector<HTMLButtonElement>(
       '#diff-app button[aria-label="Not Viewed"]',
     );
@@ -1326,7 +1341,9 @@ describe('review app interactions', () => {
 
   it('counts both viewed confirmations when the second click unmounts the first panel', async () => {
     openMenu();
-    const app = await reviewApp(metadataSource('src/app.ts group=Batch\nsrc/new.ts group=Batch'));
+    const app = await reviewApp(
+      metadataSource('src/app.ts group=Batch\nsrc/new.ts group=Batch'),
+    );
     const first = document.getElementById('diff-app');
     for (const id of ['diff-app', 'diff-new']) {
       const button = document.querySelector(`#${id} button[aria-label="Not Viewed"]`);
@@ -1338,11 +1355,16 @@ describe('review app interactions', () => {
     }
     try {
       await until(() => expect(viewedMenuCount()).toBe('1/1'));
-      document.querySelector<HTMLButtonElement>(
-        '[data-diffseek-menu-count-action][data-viewed-value="Batch"]',
-      )?.click();
-      await until(() => expect(document.querySelector('[data-diffseek="snackbars"]')?.textContent)
-        .toBe('All files in category marked viewed'));
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-diffseek-menu-count-action][data-viewed-value="Batch"]',
+        )
+        ?.click();
+      await until(() =>
+        expect(document.querySelector('[data-diffseek="snackbars"]')?.textContent).toBe(
+          'All files in category marked viewed',
+        ),
+      );
       expect(first?.isConnected).toBe(false);
       await until(() => expect(viewedMenuCount()).toBe('3/3'));
     } finally {
@@ -1402,7 +1424,12 @@ describe('review app interactions', () => {
     await nextReconcile(() => panel.removeAttribute('aria-label'));
     expect(filteredOut(panel.id)).toBe(true);
     await until(() => expect(markFile).toHaveBeenCalledOnce());
-    expect(markFile).toHaveBeenCalledWith(expect.anything(), path, true, expect.anything());
+    expect(markFile).toHaveBeenCalledWith(
+      expect.anything(),
+      path,
+      true,
+      expect.anything(),
+    );
     app.stop();
   });
 
@@ -1410,11 +1437,14 @@ describe('review app interactions', () => {
     const path = 'docs/readme.md';
     const panel = document.getElementById('diff-viewed');
     if (!panel) throw new Error('Missing viewed fixture panel');
-    const viewedAction = () => document.getElementById(path)
-      ?.querySelector('[data-diffseek-viewed-action]');
+    const viewedAction = () =>
+      document.getElementById(path)?.querySelector('[data-diffseek-viewed-action]');
     openMenu();
     const app = await reviewApp({
-      readFilterDefaults: async () => ({ hidden: new Set(['viewed']), viewed: new Set() }),
+      readFilterDefaults: async () => ({
+        hidden: new Set(['viewed']),
+        viewed: new Set(),
+      }),
     });
     expect(filteredOut(path)).toBe(true);
     expect(filteredOut(panel.id)).toBe(true);
@@ -1448,7 +1478,9 @@ describe('review app interactions', () => {
       document.querySelector(
         '.diffseek-menu-row:has([data-filter-kind="generated"][data-filter-value="true"]) .diffseek-menu-count',
       )?.textContent;
-    await until(() => expect(document.querySelector('[data-filter-kind="viewed"]')).not.toBeNull());
+    await until(() =>
+      expect(document.querySelector('[data-filter-kind="viewed"]')).not.toBeNull(),
+    );
     expect(generatedCount()).toBeUndefined();
 
     // GitHub fills an existing panel with its placeholder; no filter click follows.
@@ -1475,8 +1507,7 @@ describe('review app interactions', () => {
 
   it('retains observed native owners across diff hydration', async () => {
     openMenu();
-    const app = await reviewApp({
-    });
+    const app = await reviewApp({});
     await nextReconcile(() => {
       for (const owner of ['@owner', '@org/team']) {
         document

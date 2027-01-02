@@ -34,16 +34,13 @@ export function applyCheckedState(
   );
   const name = facet === 'generated' ? 'Generated' : 'Viewed';
   const currentStep = cycleSteps.at(current) ?? cycleSteps[0];
-  const nextStep =
-    cycleSteps.at((current + 1) % cycleSteps.length) ?? cycleSteps[0];
-  syncAttribute(
-    item,
-    'aria-label',
-    `${name}: ${currentStep}, click for ${nextStep}`,
-  );
+  const nextStep = cycleSteps.at((current + 1) % cycleSteps.length) ?? cycleSteps[0];
+  syncAttribute(item, 'aria-label', `${name}: ${currentStep}, click for ${nextStep}`);
 }
 
-export function cycleFilterDefault(options: FilterDefaultOptions): MenuRow['checked'] | null {
+export function cycleFilterDefault(
+  options: FilterDefaultOptions,
+): MenuRow['checked'] | null {
   const defaults = options.filterDefaults;
   if (!isRememberedFilterFacet(options.facet) || !defaults) return null;
   if (defaults.hidden.has(options.facet)) {
@@ -69,8 +66,6 @@ function cycleIndex(checked: string): number {
   return 0;
 }
 
-function isRememberedFilterFacet(
-  facet: LabelFacet,
-): facet is RememberedFilterFacet {
+function isRememberedFilterFacet(facet: LabelFacet): facet is RememberedFilterFacet {
   return facet === 'viewed' || facet === 'generated';
 }

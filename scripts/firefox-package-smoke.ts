@@ -20,9 +20,19 @@ async function validatePackage(): Promise<string> {
     name: string;
     version: string;
   };
-  const { stdout: shallow } = await exec('git', ['rev-parse', '--is-shallow-repository'], { cwd: root });
-  assert.equal(shallow.trim(), 'false', 'Firefox package smoke requires full Git history');
-  const { stdout: count } = await exec('git', ['rev-list', '--count', 'HEAD'], { cwd: root });
+  const { stdout: shallow } = await exec(
+    'git',
+    ['rev-parse', '--is-shallow-repository'],
+    { cwd: root },
+  );
+  assert.equal(
+    shallow.trim(),
+    'false',
+    'Firefox package smoke requires full Git history',
+  );
+  const { stdout: count } = await exec('git', ['rev-list', '--count', 'HEAD'], {
+    cwd: root,
+  });
   const version = manifestVersion(pkg.version, Number(count));
   const archive = join(root, '.output', `${pkg.name}-${version}-firefox.zip`);
 
@@ -45,19 +55,27 @@ function debuggerUrl(stderr: Readable, signal: AbortSignal): Promise<string> {
     stderr.once('close', () => lines.close());
     lines.on('line', (line) => {
       console.error(line);
-      const match = /^WebDriver BiDi listening on (ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+)$/.exec(line);
+      const match =
+        /^WebDriver BiDi listening on (ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+)$/.exec(
+          line,
+        );
       if (match?.[1]) resolve(`${match[1]}/session`);
     });
     lines.once('error', reject);
-    lines.once('close', () => reject(new Error(signal.aborted
-      ? 'Timed out waiting for the Firefox WebDriver BiDi banner'
-      : 'Firefox did not start its WebDriver BiDi listener')));
+    lines.once('close', () =>
+      reject(
+        new Error(
+          signal.aborted
+            ? 'Timed out waiting for the Firefox WebDriver BiDi banner'
+            : 'Firefox did not start its WebDriver BiDi listener',
+        ),
+      ),
+    );
   });
 }
 
 type Reply = { id: number } & (
-  | { type: 'success'; result: unknown }
-  | { type: 'error'; error: string; message: string }
+  { type: 'success'; result: unknown } | { type: 'error'; error: string; message: string }
 );
 type BlockedRequest = {
   type: 'event';
@@ -102,24 +120,38 @@ async function runReview(): Promise<void> {
   await waitFor(`${filteredDocs} [data-diffseek-viewed-action]`);
   assertVisibility(docsElements, false);
   (await waitFor('button[aria-label="Filter options"]')).click();
-  (await waitFor(`${menu} [data-filter-kind="viewed"][data-filter-value="true"]`)).click();
+  (
+    await waitFor(`${menu} [data-filter-kind="viewed"][data-filter-value="true"]`)
+  ).click();
   await waitFor(`${docs}:not([${filteredOut}])`);
   assertVisibility(docsElements, true);
-  (await waitFor(`${menu} [data-filter-kind="groups"][data-filter-value="Docs"]`)).click();
+  (
+    await waitFor(`${menu} [data-filter-kind="groups"][data-filter-value="Docs"]`)
+  ).click();
   await waitFor(filteredDocs);
   assertVisibility(docsElements, false);
   assertVisibility([`[id="src/app.ts"]:not([${filteredOut}])`, '#diff-app'], true);
 }
 
-async function smoke(socket: WebSocket, archive: string, html: string, signal: AbortSignal): Promise<void> {
+async function smoke(
+  socket: WebSocket,
+  archive: string,
+  html: string,
+  signal: AbortSignal,
+): Promise<void> {
   let connected = false;
   let id = 0;
   const pending = new Map<number, (reply: Reply) => void>();
   const failure = Promise.withResolvers<never>();
   const abort = () => failure.reject(new Error('Firefox package smoke timed out'));
-  const disconnect = () => failure.reject(new Error(connected
-    ? 'Firefox WebDriver BiDi disconnected'
-    : `Firefox WebDriver BiDi connection failed at ${socket.url}`));
+  const disconnect = () =>
+    failure.reject(
+      new Error(
+        connected
+          ? 'Firefox WebDriver BiDi disconnected'
+          : `Firefox WebDriver BiDi connection failed at ${socket.url}`,
+      ),
+    );
   signal.addEventListener('abort', abort, { once: true });
   socket.addEventListener('error', disconnect);
   socket.addEventListener('close', disconnect);
@@ -129,7 +161,8 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
     const reply = new Promise<Reply>((resolve) => pending.set(command, resolve));
     socket.send(JSON.stringify({ id: command, method, params }));
     const message = await reply;
-    if (message.type === 'error') throw new Error(`${method}: ${message.error}: ${message.message}`);
+    if (message.type === 'error')
+      throw new Error(`${method}: ${message.error}: ${message.message}`);
     return message.result as T;
   }
 
@@ -138,11 +171,19 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
     if (message.type !== 'event') {
       pending.get(message.id)?.(message);
       pending.delete(message.id);
-    } else if (message.method === 'network.beforeRequestSent' && message.params.isBlocked) {
+    } else if (
+      message.method === 'network.beforeRequestSent' &&
+      message.params.isBlocked
+    ) {
       void send('network.provideResponse', {
         request: message.params.request.request,
         statusCode: 200,
-        headers: [{ name: 'content-type', value: { type: 'string', value: 'text/html; charset=utf-8' } }],
+        headers: [
+          {
+            name: 'content-type',
+            value: { type: 'string', value: 'text/html; charset=utf-8' },
+          },
+        ],
         body: { type: 'string', value: html },
       }).catch(failure.reject);
     }
@@ -163,7 +204,11 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
     // Only the recorded page is served. Unmatched HTTP(S) requests fail locally.
     const proxy = '127.0.0.1:1';
     await send('session.new', {
-      capabilities: { alwaysMatch: { proxy: { proxyType: 'manual', httpProxy: proxy, sslProxy: proxy } } },
+      capabilities: {
+        alwaysMatch: {
+          proxy: { proxyType: 'manual', httpProxy: proxy, sslProxy: proxy },
+        },
+      },
     });
     const { extension } = await send<{ extension: string }>('webExtension.install', {
       extensionData: { type: 'archivePath', path: archive },
@@ -175,16 +220,29 @@ async function smoke(socket: WebSocket, archive: string, html: string, signal: A
       phases: ['beforeRequestSent'],
       urlPatterns: [{ type: 'string', pattern: pullUrl }],
     });
-    const { contexts: [page] } = await send<{ contexts: { context: string }[] }>('browsingContext.getTree', {});
+    const {
+      contexts: [page],
+    } = await send<{ contexts: { context: string }[] }>('browsingContext.getTree', {});
     assert.ok(page, 'Firefox did not open a tab');
-    await send('browsingContext.navigate', { context: page.context, url: pullUrl, wait: 'complete' });
-
-    const result = await send<{ type: string; exceptionDetails?: { text: string } }>('script.evaluate', {
-      expression: `(${runReview.toString()})()`,
-      target: { context: page.context },
-      awaitPromise: true,
+    await send('browsingContext.navigate', {
+      context: page.context,
+      url: pullUrl,
+      wait: 'complete',
     });
-    assert.equal(result.type, 'success', result.exceptionDetails?.text ?? 'Firefox fixture failed');
+
+    const result = await send<{ type: string; exceptionDetails?: { text: string } }>(
+      'script.evaluate',
+      {
+        expression: `(${runReview.toString()})()`,
+        target: { context: page.context },
+        awaitPromise: true,
+      },
+    );
+    assert.equal(
+      result.type,
+      'success',
+      result.exceptionDetails?.text ?? 'Firefox fixture failed',
+    );
     await send('browser.close', {});
   }
 }

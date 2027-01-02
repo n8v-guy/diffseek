@@ -21,7 +21,11 @@ export type DomCondition =
 declare global {
   interface Window {
     __liveWait?: (condition: DomCondition) => Promise<string>;
-    __liveWaitElement?: (element: Element, name: string, value: string) => Promise<unknown>;
+    __liveWaitElement?: (
+      element: Element,
+      name: string,
+      value: string,
+    ) => Promise<unknown>;
     __liveFilterEvents?: {
       filterButton: () => HTMLButtonElement | null;
       interactive: (button: HTMLButtonElement) => boolean;
@@ -58,37 +62,55 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
     const interactive = (button: HTMLButtonElement) => {
       if ((button.getAttribute('style') ?? '').includes('anchor-name')) return true;
       const key = Object.keys(button).find((name) => name.startsWith('__reactProps$'));
-      const props = key ? (button as unknown as Record<string, { onClick?: unknown }>)[key] : null;
+      const props = key
+        ? (button as unknown as Record<string, { onClick?: unknown }>)[key]
+        : null;
       return typeof props?.onClick === 'function';
     };
     const unviewedFileRow = (): boolean =>
-      [...document.querySelectorAll('[role="treeitem"]:not([aria-expanded])')].some((row) =>
-        [...row.querySelectorAll('[data-diffseek-viewed-action][aria-pressed="false"]')].some(
-          (action) => action.closest('[role="treeitem"]') === row,
-        ),
+      [...document.querySelectorAll('[role="treeitem"]:not([aria-expanded])')].some(
+        (row) =>
+          [
+            ...row.querySelectorAll(
+              '[data-diffseek-viewed-action][aria-pressed="false"]',
+            ),
+          ].some((action) => action.closest('[role="treeitem"]') === row),
       );
     // Without `ids`, the hidden file rows must match the filters: each file has
     // one change status, so those rows' hidden counts add up. GitHub streams
     // panels in, and a file's row is hidden only once its panel is there.
     const treeHidden = (ids: string[] | undefined): boolean => {
-      const rows = document.querySelectorAll<HTMLElement>('[role="tree"] [role="treeitem"]:not([aria-expanded])');
-      const hidden = [...rows].filter((row) => row.dataset.diffseekFilteredOut === 'true').map((row) => row.id);
+      const rows = document.querySelectorAll<HTMLElement>(
+        '[role="tree"] [role="treeitem"]:not([aria-expanded])',
+      );
+      const hidden = [...rows]
+        .filter((row) => row.dataset.diffseekFilteredOut === 'true')
+        .map((row) => row.id);
       if (ids) return hidden.join('\n') === ids.join('\n');
       const counts = [
-        ...document.querySelectorAll('.diffseek-menu-row:has([data-filter-kind="statuses"]) .diffseek-menu-count'),
+        ...document.querySelectorAll(
+          '.diffseek-menu-row:has([data-filter-kind="statuses"]) .diffseek-menu-count',
+        ),
       ].map((count) => count.textContent.trim().split('/').map(Number));
-      const filtered = counts.reduce((sum, [shown = 0, total = 0]) => sum + total - shown, 0);
+      const filtered = counts.reduce(
+        (sum, [shown = 0, total = 0]) => sum + total - shown,
+        0,
+      );
       return counts.length > 0 && hidden.length === filtered;
     };
     const mark = (passed: boolean): '' | 'ready' => (passed ? 'ready' : '');
-    const check = (condition: Exclude<DomCondition, { kind: 'filter-menu-or-replaced' }>): string => {
+    const check = (
+      condition: Exclude<DomCondition, { kind: 'filter-menu-or-replaced' }>,
+    ): string => {
       switch (condition.kind) {
         case 'present':
           return mark(visible(document.querySelector(condition.selector)));
         case 'absent':
           return mark(document.querySelector(condition.selector) == null);
         case 'count':
-          return mark(document.querySelectorAll(condition.selector).length >= condition.count);
+          return mark(
+            document.querySelectorAll(condition.selector).length >= condition.count,
+          );
         case 'text': {
           const text = document.querySelector(condition.selector)?.textContent.trim();
           return text != null && new RegExp(condition.pattern).test(text) ? text : '';
@@ -101,7 +123,9 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
         case 'link-text':
           return mark(
             [...document.querySelectorAll('a')].some(
-              (link) => new RegExp(condition.pattern).test(link.textContent.trim()) && visible(link),
+              (link) =>
+                new RegExp(condition.pattern).test(link.textContent.trim()) &&
+                visible(link),
             ),
           );
         case 'unviewed-file-row':
@@ -137,7 +161,8 @@ export async function installLiveWaits(context: BrowserContext): Promise<void> {
     window.__liveFilterEvents = { filterButton, interactive, observe };
     window.__liveWait = (condition) =>
       condition.kind === 'filter-menu-or-replaced'
-        ? (window.__liveFilterClick?.() ?? Promise.reject(new Error('filter measurement is not installed')))
+        ? (window.__liveFilterClick?.() ??
+          Promise.reject(new Error('filter measurement is not installed')))
         : observe(() => check(condition));
     window.__liveWaitElement = (element, name, value) =>
       observe(() => (element.getAttribute(name) === value ? 'ready' : ''));
@@ -162,29 +187,33 @@ function installFilterMeasurement(): void {
     click = undefined;
     armedButton = events.filterButton();
   };
-  document.addEventListener('click', (event) => {
-    if (armedButton === undefined || !event.isTrusted) return;
-    const events = window.__liveFilterEvents;
-    if (!events) return;
-    const { filterButton, interactive, observe } = events;
-    const target = event.target;
-    const button = filterButton();
-    if (!button || !(target instanceof Node) || !button.contains(target)) return;
-    const previous = armedButton;
-    armedButton = undefined;
-    if (!interactive(button) && button !== previous) {
-      click = Promise.resolve('replaced');
-      return;
-    }
-    const started = performance.now();
-    click = observe(() => {
-      if (document.querySelector('[data-diffseek="filters"]')) {
-        return String(performance.now() - started);
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (armedButton === undefined || !event.isTrusted) return;
+      const events = window.__liveFilterEvents;
+      if (!events) return;
+      const { filterButton, interactive, observe } = events;
+      const target = event.target;
+      const button = filterButton();
+      if (!button || !(target instanceof Node) || !button.contains(target)) return;
+      const previous = armedButton;
+      armedButton = undefined;
+      if (!interactive(button) && button !== previous) {
+        click = Promise.resolve('replaced');
+        return;
       }
-      const current = filterButton();
-      return current && current !== button ? 'replaced' : '';
-    });
-  }, true);
+      const started = performance.now();
+      click = observe(() => {
+        if (document.querySelector('[data-diffseek="filters"]')) {
+          return String(performance.now() - started);
+        }
+        const current = filterButton();
+        return current && current !== button ? 'replaced' : '';
+      });
+    },
+    true,
+  );
 }
 
 export async function untilDom(
@@ -230,10 +259,17 @@ export async function measureFilterClick(page: Page): Promise<void> {
 }
 
 /** Failure guard only: rejects if the event never comes. */
-export async function guard<T>(work: Promise<T>, guardMs: number, message: string): Promise<T> {
+export async function guard<T>(
+  work: Promise<T>,
+  guardMs: number,
+  message: string,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${message}: not seen within ${guardMs} ms`)), guardMs);
+    timer = setTimeout(
+      () => reject(new Error(`${message}: not seen within ${guardMs} ms`)),
+      guardMs,
+    );
   });
   try {
     return await Promise.race([work, timeout]);

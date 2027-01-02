@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
-import {
-  readFilterDefaults,
-  writeFilterDefaults,
-} from './filter-defaults';
+import { readFilterDefaults, writeFilterDefaults } from './filter-defaults';
 
 describe('filter defaults', () => {
   beforeEach(() => fakeBrowser.reset());
@@ -31,9 +28,7 @@ describe('filter defaults', () => {
       hidden: new Set(),
       viewed: new Set(),
     });
-    expect(
-      await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-    ).toEqual({
+    expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
       'diffseek:filter-defaults': { hidden: [], viewed: [] },
     });
   });
@@ -50,9 +45,7 @@ describe('filter defaults', () => {
       hidden: new Set(['generated']),
       viewed: new Set(['generated']),
     });
-    expect(
-      await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-    ).toEqual({
+    expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
       'diffseek:filter-defaults': {
         hidden: ['generated'],
         viewed: ['generated'],
@@ -70,9 +63,7 @@ describe('filter defaults', () => {
       hidden: new Set(['viewed', 'generated']),
       viewed: new Set(['generated']),
     });
-    expect(
-      await fakeBrowser.storage.local.get('diffseek:filter-defaults'),
-    ).toEqual({
+    expect(await fakeBrowser.storage.local.get('diffseek:filter-defaults')).toEqual({
       'diffseek:filter-defaults': {
         hidden: ['viewed', 'generated'],
         viewed: ['generated'],

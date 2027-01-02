@@ -4,8 +4,7 @@ import { isRecord } from './record';
 
 const rememberedFilterFacets = ['viewed', 'generated'] as const;
 
-export type RememberedFilterFacet =
-  (typeof rememberedFilterFacets)[number];
+export type RememberedFilterFacet = (typeof rememberedFilterFacets)[number];
 type DefaultViewedFacet = 'generated';
 export type FilterDefaults = {
   hidden: Set<RememberedFilterFacet>;
@@ -28,9 +27,7 @@ export async function readFilterDefaults(): Promise<FilterDefaults> {
   }
 }
 
-export async function writeFilterDefaults(
-  defaults: FilterDefaults,
-): Promise<void> {
+export async function writeFilterDefaults(defaults: FilterDefaults): Promise<void> {
   const viewed = defaults.viewed.has('generated') ? ['generated'] : [];
   await browser.storage.local
     .set({
@@ -45,9 +42,7 @@ export async function writeFilterDefaults(
 function storedDefaults(value: unknown): FilterDefaults {
   if (!isRecord(value)) return emptyDefaults();
   const hidden = new Set(
-    Array.isArray(value.hidden)
-      ? value.hidden.filter(isRememberedFilterFacet)
-      : [],
+    Array.isArray(value.hidden) ? value.hidden.filter(isRememberedFilterFacet) : [],
   );
   // Older records stored mark-as-read only beside always-hide. `viewed`
   // is now the independent auto-view toggle, so that pair is read as
@@ -60,9 +55,7 @@ function storedDefaults(value: unknown): FilterDefaults {
   return { hidden, viewed };
 }
 
-function isRememberedFilterFacet(
-  value: unknown,
-): value is RememberedFilterFacet {
+function isRememberedFilterFacet(value: unknown): value is RememberedFilterFacet {
   return rememberedFilterFacets.some((facet) => facet === value);
 }
 

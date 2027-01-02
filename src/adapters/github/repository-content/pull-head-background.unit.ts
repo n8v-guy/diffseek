@@ -15,10 +15,7 @@ describe('pull head messaging', () => {
           type: 'diffseek:resolve-pull-head',
           request: { repo: 'owner/repo', pull: 42 },
         },
-        async () =>
-          new Response(
-            `{"oid":"${'a'.repeat(40)}"}`,
-          ),
+        async () => new Response(`{"oid":"${'a'.repeat(40)}"}`),
       ),
     ).resolves.toEqual({ status: 'found', oid: 'a'.repeat(40) });
   });
@@ -32,9 +29,9 @@ describe('pull head messaging', () => {
       return true;
     });
 
-    await expect(
-      resolvePullHead({ repo: 'owner/repo', pull: 42 }),
-    ).resolves.toBe('b'.repeat(40));
+    await expect(resolvePullHead({ repo: 'owner/repo', pull: 42 })).resolves.toBe(
+      'b'.repeat(40),
+    );
   });
 
   it('shares one lookup while it is in flight and retries after it fails', async () => {
@@ -49,10 +46,9 @@ describe('pull head messaging', () => {
       return true;
     });
     const request = { repo: 'owner/repo', pull: 7 };
-    await expect(Promise.all([
-      resolvePullHead(request),
-      resolvePullHead(request),
-    ])).rejects.toThrow('offline');
+    await expect(
+      Promise.all([resolvePullHead(request), resolvePullHead(request)]),
+    ).rejects.toThrow('offline');
     expect(calls).toBe(1);
     await expect(resolvePullHead(request)).resolves.toBe('c'.repeat(40));
     expect(calls).toBe(2);

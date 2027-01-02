@@ -11,9 +11,7 @@ const searchTimeoutMs = 20_000;
 const maxSearchPages = 10;
 const unusable = 'Metadata search is unavailable';
 
-export function isMetadataSearchRequest(
-  value: unknown,
-): value is MetadataSearchRequest {
+export function isMetadataSearchRequest(value: unknown): value is MetadataSearchRequest {
   return isRecord(value) && typeof value.repo === 'string';
 }
 

@@ -1,9 +1,6 @@
 import { repositoryKey, type RepositoryRef } from './metadata';
 
-type WriteMetadata<T> = (
-  repository: RepositoryRef,
-  metadata: T,
-) => Promise<void>;
+type WriteMetadata<T> = (repository: RepositoryRef, metadata: T) => Promise<void>;
 
 export class MetadataCommitGuard<T> {
   private readonly revisions = new Map<string, number>();
@@ -26,11 +23,7 @@ export class MetadataCommitGuard<T> {
     this.begin(repository);
   }
 
-  commit(
-    repository: RepositoryRef,
-    revision: number,
-    metadata: T,
-  ): Promise<boolean> {
+  commit(repository: RepositoryRef, revision: number, metadata: T): Promise<boolean> {
     const key = repositoryKey(repository);
     const previous = this.tails.get(key) ?? Promise.resolve();
     const result = previous.then(async () => {
@@ -38,7 +31,10 @@ export class MetadataCommitGuard<T> {
       await this.write(repository, metadata);
       return true;
     });
-    this.tails.set(key, result.catch(() => undefined));
+    this.tails.set(
+      key,
+      result.catch(() => undefined),
+    );
     return result;
   }
 }
