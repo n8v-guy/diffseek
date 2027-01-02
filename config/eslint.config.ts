@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
 import vitest from '@vitest/eslint-plugin';
 import { defineConfig } from 'eslint/config';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { flatConfigs as importConfigs } from 'eslint-plugin-import-x';
 import playwright from 'eslint-plugin-playwright';
 import { configs as sonarConfigs } from 'eslint-plugin-sonarjs';
@@ -163,4 +164,5 @@ export default defineConfig(
     ...playwright.configs['flat/recommended'],
     files: [E2E_TEST_GLOB],
   },
+  eslintConfigPrettier,
 );

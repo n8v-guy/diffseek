@@ -1,0 +1,10 @@
+.output/
+.wxt/
+.cache/
+node_modules/
+coverage/
+docs/superpowers/
+playwright-report/
+test-results/
+pnpm-lock.yaml
+src/adapters/github/review-page/fixtures/
