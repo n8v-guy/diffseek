@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  queuePanelReconcile,
-  type PanelReconcileSchedule,
-} from './session-observation';
+import { queuePanelReconcile, type PanelReconcileSchedule } from './session-observation';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -11,8 +8,7 @@ afterEach(() => {
 
 describe('panel reconcile scheduling', () => {
   it('runs a coalesced burst once at the next frame and an immediate flush first', async () => {
-    document.body.innerHTML =
-      '<ul role="menu" aria-label="Filter options"></ul>';
+    document.body.innerHTML = '<ul role="menu" aria-label="Filter options"></ul>';
     const state: PanelReconcileSchedule = { cancel: null, immediate: false };
     let runs = 0;
     const run = () => {
@@ -38,5 +34,4 @@ describe('panel reconcile scheduling', () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(runs).toBe(2);
   });
-
 });

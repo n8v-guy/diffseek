@@ -30,10 +30,12 @@ const input = { repo: 'owner/repo' };
 describe('metadata search', () => {
   it('asks github.com code search once with the browser session', async () => {
     const request = vi.fn<typeof fetch>(async () =>
-      json(route([
-        { path: '.github/CODEOWNERS', blob_sha: 'a' },
-        { path: 'apps/.gitattributes', blob_sha: 'b' },
-      ])),
+      json(
+        route([
+          { path: '.github/CODEOWNERS', blob_sha: 'a' },
+          { path: 'apps/.gitattributes', blob_sha: 'b' },
+        ]),
+      ),
     );
 
     await expect(fetchMetadataSearch(input, request)).resolves.toEqual([
@@ -55,9 +57,19 @@ describe('metadata search', () => {
   });
 
   it('follows page_count with the p parameter', async () => {
-    const request = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(json(route([{ path: 'a/.gitattributes', blob_sha: '1' }], { page_count: 2 })))
-      .mockResolvedValueOnce(json(route([{ path: 'b/.gitattributes', blob_sha: '2' }], { page: 2, page_count: 2 })));
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json(route([{ path: 'a/.gitattributes', blob_sha: '1' }], { page_count: 2 })),
+      )
+      .mockResolvedValueOnce(
+        json(
+          route([{ path: 'b/.gitattributes', blob_sha: '2' }], {
+            page: 2,
+            page_count: 2,
+          }),
+        ),
+      );
 
     await expect(fetchMetadataSearch(input, request)).resolves.toEqual([
       { path: 'a/.gitattributes', blob: '1' },
@@ -69,15 +81,35 @@ describe('metadata search', () => {
 
   it.each([
     ['an HTTP error', () => json({}, { status: 429 })],
-    ['a non-JSON response', () => new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })],
+    [
+      'a non-JSON response',
+      () =>
+        new Response('<html>Sign in</html>', {
+          headers: { 'content-type': 'text/html' },
+        }),
+    ],
     ['an unexpected shape', () => json({ payload: {} })],
-    ['search errors', () => json(route([{ path: '.gitattributes', blob_sha: 'a' }], { errors: [{ message: 'bad' }] }))],
+    [
+      'search errors',
+      () =>
+        json(
+          route([{ path: '.gitattributes', blob_sha: 'a' }], {
+            errors: [{ message: 'bad' }],
+          }),
+        ),
+    ],
     ['a signed-out response', () => json(route([], { logged_in: false }))],
     ['a result without a blob', () => json(route([{ path: '.gitattributes' } as never]))],
-    ['too many pages', () => json(route([{ path: '.gitattributes', blob_sha: 'a' }], { page_count: 11 }))],
+    [
+      'too many pages',
+      () => json(route([{ path: '.gitattributes', blob_sha: 'a' }], { page_count: 11 })),
+    ],
   ])('is unusable on %s', async (_name, response) => {
     await expect(
-      fetchMetadataSearch(input, vi.fn<typeof fetch>(async () => response())),
+      fetchMetadataSearch(
+        input,
+        vi.fn<typeof fetch>(async () => response()),
+      ),
     ).rejects.toThrow();
   });
 

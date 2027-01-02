@@ -1,14 +1,8 @@
 import type { MenuPlan } from '@diffseek/review';
 
 import { resetFiltersButton } from './filter-button-reset';
-import {
-  applyCheckedState,
-  cycleFilterDefault,
-} from './filter-default-state';
-import {
-  itemKey,
-  moveFocus,
-} from './filter-menu-keyboard';
+import { applyCheckedState, cycleFilterDefault } from './filter-default-state';
+import { itemKey, moveFocus } from './filter-menu-keyboard';
 import {
   type FilterMenuOptions,
   type MenuRowModel,
@@ -20,23 +14,22 @@ import {
   syncMenuItemDisabled,
 } from './filter-menu-patch';
 import { resetTransientExclusions } from './filter-reset';
-import {
-  alwaysReadAction,
-  itemOnlyAction,
-  sectionAllAction,
-} from './filter-shortcuts';
-import {
-  menuViewedCounter,
-  menuViewedOverlay,
-} from './menu-viewed-action';
+import { alwaysReadAction, itemOnlyAction, sectionAllAction } from './filter-shortcuts';
+import { menuViewedCounter, menuViewedOverlay } from './menu-viewed-action';
 import { showHideNow } from './review-ui';
 
 const ownedRoots = new WeakMap<HTMLElement, HTMLElement>();
 
 export function menuNeedsRepair(menu: HTMLElement): boolean {
   const owned = ownedRoots.get(menu);
-  return owned?.parentElement !== menu || [...menu.children].some((child) =>
-    child instanceof HTMLElement && child !== owned && (child.matches(filtersRootSelector) || child.hidden === false),
+  return (
+    owned?.parentElement !== menu ||
+    [...menu.children].some(
+      (child) =>
+        child instanceof HTMLElement &&
+        child !== owned &&
+        (child.matches(filtersRootSelector) || child.hidden === false),
+    )
   );
 }
 
@@ -139,10 +132,7 @@ function appendItem(root: HTMLElement, options: MenuRowModel): void {
     } else {
       options.excluded.add(options.value);
     }
-    item.setAttribute(
-      'aria-checked',
-      String(!options.excluded.has(options.value)),
-    );
+    item.setAttribute('aria-checked', String(!options.excluded.has(options.value)));
     options.onChange();
   });
   row.append(item);
@@ -211,19 +201,16 @@ function appendResetFilters(
 
 function focusedItem(menu: HTMLElement): string | null {
   const active = menu.ownerDocument.activeElement;
-  return active instanceof HTMLButtonElement &&
-    active.closest(filtersRootSelector)
+  return active instanceof HTMLButtonElement && active.closest(filtersRootSelector)
     ? itemKey(active)
     : null;
 }
 
 function clearNativeFilters(menu: HTMLElement): boolean {
-  const clear = [...menu.querySelectorAll<HTMLElement>('button, [role="menuitem"]')]
-    .find(
-      (item) =>
-        !item.closest(filtersRootSelector) &&
-        item.textContent.trim() === 'Clear filters',
-    );
+  const clear = [...menu.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find(
+    (item) =>
+      !item.closest(filtersRootSelector) && item.textContent.trim() === 'Clear filters',
+  );
   if (!clear) {
     delete menu.dataset.diffseekNativeClearing;
     return false;

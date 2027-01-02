@@ -1,10 +1,6 @@
 import { isRecord } from '@diffseek/browser';
 
-import {
-  fetchPullHead,
-  isPullHeadRequest,
-  type PullHeadRequest,
-} from './pull-head';
+import { fetchPullHead, isPullHeadRequest, type PullHeadRequest } from './pull-head';
 
 export const pullHeadMessageType = 'diffseek:resolve-pull-head';
 
@@ -14,8 +10,7 @@ export type PullHeadMessage = {
 };
 
 export type PullHeadMessageResult =
-  | { status: 'found'; oid: string }
-  | { status: 'error'; message: string };
+  { status: 'found'; oid: string } | { status: 'error'; message: string };
 
 export async function handlePullHeadMessage(
   message: unknown,
@@ -30,8 +25,7 @@ export async function handlePullHeadMessage(
   } catch (error) {
     return {
       status: 'error',
-      message:
-        error instanceof Error ? error.message : 'Pull head request failed',
+      message: error instanceof Error ? error.message : 'Pull head request failed',
     };
   }
 }

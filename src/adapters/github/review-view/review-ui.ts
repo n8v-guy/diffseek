@@ -13,16 +13,14 @@ export const filterOptionsLabel = 'Filter options';
 const markFilesFailed = "Couldn't mark files viewed. Try again.";
 
 export function filterMenus(root: Document): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('[role="menu"]')].filter(
-    (menu) => {
-      if (menu.getAttribute('aria-label') === filterOptionsLabel) return true;
-      const labelledBy = menu.getAttribute('aria-labelledby');
-      return (
-        labelledBy != null &&
-        root.getElementById(labelledBy)?.textContent === filterOptionsLabel
-      );
-    },
-  );
+  return [...root.querySelectorAll<HTMLElement>('[role="menu"]')].filter((menu) => {
+    if (menu.getAttribute('aria-label') === filterOptionsLabel) return true;
+    const labelledBy = menu.getAttribute('aria-labelledby');
+    return (
+      labelledBy != null &&
+      root.getElementById(labelledBy)?.textContent === filterOptionsLabel
+    );
+  });
 }
 
 export function removeInjected(root: Document, keepBadge = false): void {
@@ -44,9 +42,7 @@ export function removeInjected(root: Document, keepBadge = false): void {
     element.hidden = false;
     delete element.dataset.diffseekNativeHidden;
   }
-  for (const menu of root.querySelectorAll<HTMLElement>(
-    '[data-diffseek-menu-owned]',
-  )) {
+  for (const menu of root.querySelectorAll<HTMLElement>('[data-diffseek-menu-owned]')) {
     delete menu.dataset.diffseekMenuOwned;
     delete menu.dataset.diffseekNativeClearing;
   }
@@ -233,10 +229,7 @@ export function showRememberedFilterDefault(
   root: Document,
   state: FilterDefaultState,
 ): void {
-  showSnackbar(
-    root,
-    state === 'hidden' ? 'Always hidden' : 'Shown',
-  );
+  showSnackbar(root, state === 'hidden' ? 'Always hidden' : 'Shown');
 }
 
 export function showHideNow(root: Document): void {
@@ -246,9 +239,7 @@ export function showHideNow(root: Document): void {
 export function showAlwaysRead(root: Document, enabled: boolean): void {
   showSnackbar(
     root,
-    enabled
-      ? 'Auto-view on: generated files get marked viewed'
-      : 'Auto-view off',
+    enabled ? 'Auto-view on: generated files get marked viewed' : 'Auto-view off',
   );
 }
 
@@ -266,9 +257,7 @@ function showSnackbar(
 ): HTMLElement {
   replaceStatusSnackbars(root);
   listenForDismissal(root);
-  let stack = root.querySelector<HTMLElement>(
-    '[data-diffseek="snackbars"]',
-  );
+  let stack = root.querySelector<HTMLElement>('[data-diffseek="snackbars"]');
   if (!stack) {
     stack = root.createElement('div');
     stack.dataset.diffseek = 'snackbars';
@@ -359,8 +348,7 @@ export function isNativeMutation(record: MutationRecord): boolean {
 }
 
 /** Candidates for GitHub's Filter options trigger, including the static copy. */
-export const filterOptionsCandidateSelector =
-  'button[aria-haspopup], button[aria-label]';
+export const filterOptionsCandidateSelector = 'button[aria-haspopup], button[aria-label]';
 
 /**
  * GitHub's Filter options button, by accessible name. GitHub server-renders a
@@ -374,13 +362,15 @@ function filterOptionsButton(root: Document): HTMLButtonElement | null {
 
 /** The hydrated Filter options trigger. The static copy has the same name and no anchor. */
 export function anchoredFilterTrigger(root: ParentNode): HTMLButtonElement | null {
-  return filterOptionTriggers(root).find((button) => cssAnchorName(button) != null) ?? null;
+  return (
+    filterOptionTriggers(root).find((button) => cssAnchorName(button) != null) ?? null
+  );
 }
 
 function filterOptionTriggers(root: ParentNode): HTMLButtonElement[] {
-  return [...root.querySelectorAll<HTMLButtonElement>(filterOptionsCandidateSelector)].filter(
-    isFilterOptionsTrigger,
-  );
+  return [
+    ...root.querySelectorAll<HTMLButtonElement>(filterOptionsCandidateSelector),
+  ].filter(isFilterOptionsTrigger);
 }
 
 export function isFilterOptionsTrigger(button: HTMLButtonElement): boolean {
@@ -389,7 +379,9 @@ export function isFilterOptionsTrigger(button: HTMLButtonElement): boolean {
 
 /** The CSS anchor name Primer sets inline on an overlay's trigger. */
 export function cssAnchorName(element: Element): string | null {
-  return /anchor-name:\s*([^;,\s]+)/.exec(element.getAttribute('style') ?? '')?.[1] ?? null;
+  return (
+    /anchor-name:\s*([^;,\s]+)/.exec(element.getAttribute('style') ?? '')?.[1] ?? null
+  );
 }
 
 function placeStatus(root: Document, status: HTMLElement): void {

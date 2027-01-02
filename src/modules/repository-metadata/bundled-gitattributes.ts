@@ -1,7 +1,4 @@
-import {
-  parseGitAttributes,
-  type GitAttributeRule,
-} from './gitattributes';
+import { parseGitAttributes, type GitAttributeRule } from './gitattributes';
 import type { RepositoryMetadata } from './metadata';
 
 /**
@@ -131,25 +128,18 @@ export function rulesFromMetadata(
     ...nestedRules(metadata.nestedAttributes),
   ];
   if (hasGuidance(repository)) return repository;
-  return repository.length === 0
-    ? defaultRules
-    : [...defaultRules, ...repository];
+  return repository.length === 0 ? defaultRules : [...defaultRules, ...repository];
 }
 
 function hasGuidance(rules: readonly GitAttributeRule[]): boolean {
   return rules.some(
     (rule) =>
-      rule.assignments.has(groupAttribute) ||
-      rule.assignments.has(languageAttribute),
+      rule.assignments.has(groupAttribute) || rule.assignments.has(languageAttribute),
   );
 }
 
-function nestedRules(
-  nested: RepositoryMetadata['nestedAttributes'],
-): GitAttributeRule[] {
+function nestedRules(nested: RepositoryMetadata['nestedAttributes']): GitAttributeRule[] {
   return Object.entries(nested ?? {})
-    .sort(
-      ([left], [right]) => left.split('/').length - right.split('/').length,
-    )
+    .sort(([left], [right]) => left.split('/').length - right.split('/').length)
     .flatMap(([directory, source]) => parseGitAttributes(source, directory));
 }

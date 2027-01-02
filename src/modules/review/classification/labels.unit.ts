@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  parseCodeowners,
-  parseGitAttributes,
-} from '@diffseek/repository-metadata';
+import { parseCodeowners, parseGitAttributes } from '@diffseek/repository-metadata';
 
 import type { FileRecord } from '../model/file';
 
@@ -11,10 +8,7 @@ import { labelFiles, type LabelSource } from './labels';
 
 describe('file labels', () => {
   it('labels every independent facet from repository metadata', () => {
-    const files = [
-      file('src/app.test.ts', '.ts'),
-      file('src/view.tsx', '.tsx'),
-    ];
+    const files = [file('src/app.test.ts', '.ts'), file('src/view.tsx', '.tsx')];
 
     labelFiles(files, {
       attributes: parseGitAttributes(`
@@ -62,28 +56,21 @@ src/app.test.ts linguist-generated
     ];
 
     labelFiles(files, {
-      attributes: parseGitAttributes(
-        '*.ts linguist-language=TypeScript',
-      ),
+      attributes: parseGitAttributes('*.ts linguist-language=TypeScript'),
       codeowners: [],
     });
 
     expect(languageLabels(at(files, 0))).toEqual([
       { facet: 'languages', value: 'TypeScript', fromLinguistLanguage: true },
     ]);
-    expect(languageLabels(at(files, 1))).toEqual([
-      { facet: 'languages', value: 'MJS' },
-    ]);
+    expect(languageLabels(at(files, 1))).toEqual([{ facet: 'languages', value: 'MJS' }]);
     expect(languageLabels(at(files, 2))).toEqual([
       { facet: 'languages', value: 'No extension' },
     ]);
   });
 
   it('labels only viewed files with the viewed facet', () => {
-    const files = [
-      file('src/viewed.ts', '.ts'),
-      file('src/pending.ts', '.ts'),
-    ];
+    const files = [file('src/viewed.ts', '.ts'), file('src/pending.ts', '.ts')];
     at(files, 0).viewed = true;
 
     labelFiles(files, { attributes: [], codeowners: [] });
@@ -130,15 +117,9 @@ src/app.test.ts linguist-generated
       prepare: () => () => [{ facet: 'groups', value: 'custom' }],
     };
 
-    labelFiles(
-      files,
-      { attributes: [], codeowners: [] },
-      [source],
-    );
+    labelFiles(files, { attributes: [], codeowners: [] }, [source]);
 
-    expect(files[0]?.labels).toEqual([
-      { facet: 'groups', value: 'custom' },
-    ]);
+    expect(files[0]?.labels).toEqual([{ facet: 'groups', value: 'custom' }]);
   });
 });
 

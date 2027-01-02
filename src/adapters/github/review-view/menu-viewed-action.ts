@@ -17,9 +17,7 @@ export type MenuViewedActionOptions = {
   disabled?: boolean;
 };
 
-export function menuViewedOverlay(
-  options: MenuViewedActionOptions,
-): HTMLButtonElement {
+export function menuViewedOverlay(options: MenuViewedActionOptions): HTMLButtonElement {
   const action = document.createElement('button');
   action.type = 'button';
   action.className = 'diffseek-menu-viewed-action';

@@ -28,10 +28,7 @@ export default defineConfig({
     version: manifestVersion(packageVersion, branchCommitCount),
     icons: manifestIcons,
     permissions: ['storage'],
-    host_permissions: [
-      'https://github.com/*',
-      'https://raw.githubusercontent.com/*',
-    ],
+    host_permissions: ['https://github.com/*', 'https://raw.githubusercontent.com/*'],
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {

@@ -1,11 +1,14 @@
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { emptyFacetExclusions, planView } from '@diffseek/review';
 import type { FilterState } from '@diffseek/review';
 
 import fixture from '../review-page/fixtures/github-pr.html?raw';
-import { pageNodesChanged, scanPage, type PageSnapshot } from '../review-page/page-adapter';
+import {
+  pageNodesChanged,
+  scanPage,
+  type PageSnapshot,
+} from '../review-page/page-adapter';
 
 import { ReviewPresenter } from './presenter';
 
@@ -17,7 +20,9 @@ function apply(
   state: FilterState,
 ): void {
   const plan = planView({
-    files: snapshot.files, filters: state, filterablePaths: snapshot.filterablePaths,
+    files: snapshot.files,
+    filters: state,
+    filterablePaths: snapshot.filterablePaths,
     unavailablePaths: snapshot.unavailable.keys(),
   });
   presenter.apply(snapshot, plan.page);
@@ -38,7 +43,6 @@ function labelConfig(snapshot: Extract<PageSnapshot, { supported: true }>): void
     ?.labels.push({ facet: 'groups', value: 'Config' });
 }
 
-
 function filteredOut(id: string): boolean {
   const row = document.getElementById(id);
   if (row == null) throw new Error(`Missing tree row ${id}`);
@@ -48,10 +52,12 @@ function filteredOut(id: string): boolean {
 describe('ReviewPresenter', () => {
   beforeEach(() => {
     document.documentElement.innerHTML = fixture;
-    document.querySelector('[role="tree"]')?.insertAdjacentHTML(
-      'afterbegin',
-      '<li id="docs" role="treeitem" aria-label="docs"></li>',
-    );
+    document
+      .querySelector('[role="tree"]')
+      ?.insertAdjacentHTML(
+        'afterbegin',
+        '<li id="docs" role="treeitem" aria-label="docs"></li>',
+      );
   });
 
   it('hides a folder once every file under it is viewed and hidden', () => {
@@ -95,9 +101,9 @@ describe('ReviewPresenter', () => {
     const { snapshot, state, presenter } = excludingConfig();
 
     apply(presenter, snapshot, state);
-    expect(
-      document.getElementById('diff-config')?.dataset.diffseekFilteredOut,
-    ).toBe('true');
+    expect(document.getElementById('diff-config')?.dataset.diffseekFilteredOut).toBe(
+      'true',
+    );
 
     presenter.reset(document);
     expect(
@@ -175,24 +181,24 @@ describe('ReviewPresenter', () => {
   });
 
   it('hides a filtered-out file that has no collapse control', () => {
-    document
-      .querySelector('#diff-config button[aria-label="Collapse file"]')
-      ?.remove();
+    document.querySelector('#diff-config button[aria-label="Collapse file"]')?.remove();
     const { snapshot, state, presenter } = excludingConfig();
 
     apply(presenter, snapshot, state);
 
     expect(filteredOut('config/app.json')).toBe(true);
-    expect(
-      document.getElementById('diff-config')?.dataset.diffseekFilteredOut,
-    ).toBe('true');
+    expect(document.getElementById('diff-config')?.dataset.diffseekFilteredOut).toBe(
+      'true',
+    );
   });
 
   it('shows a filtered file and its folder while GitHub replaces the panel', () => {
-    document.querySelector('[role="tree"]')?.insertAdjacentHTML(
-      'afterbegin',
-      '<li id="config" role="treeitem" aria-label="config"></li>',
-    );
+    document
+      .querySelector('[role="tree"]')
+      ?.insertAdjacentHTML(
+        'afterbegin',
+        '<li id="config" role="treeitem" aria-label="config"></li>',
+      );
     const panel = document.getElementById('diff-config');
     if (!panel) throw new Error('Missing fixture panel');
     const list = document.createElement('div');

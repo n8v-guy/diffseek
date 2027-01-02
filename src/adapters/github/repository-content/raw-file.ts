@@ -66,20 +66,13 @@ export async function fetchRawFile(
 }
 
 export function validSegments(value: string, exact?: number): string[] | null {
-  if (
-    !value ||
-    value.startsWith('/') ||
-    value.endsWith('/') ||
-    value.includes('\\')
-  ) {
+  if (!value || value.startsWith('/') || value.endsWith('/') || value.includes('\\')) {
     return null;
   }
   const segments = value.split('/');
   if (
     (exact != null && segments.length !== exact) ||
-    segments.some(
-      (segment) => !segment || segment === '.' || segment === '..',
-    )
+    segments.some((segment) => !segment || segment === '.' || segment === '..')
   ) {
     return null;
   }

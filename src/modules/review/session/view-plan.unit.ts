@@ -48,10 +48,12 @@ describe('view plan', () => {
     const after = emptyFacetExclusions();
     before.set('groups', new Set(['a,b']));
     after.set('groups', new Set(['a', 'b']));
-    expect(changedSurfaces(
-      planView(inputs({ files, filters: before })),
-      planView(inputs({ files, filters: after })),
-    )).toEqual({ page: true, menu: true });
+    expect(
+      changedSurfaces(
+        planView(inputs({ files, filters: before })),
+        planView(inputs({ files, filters: after })),
+      ),
+    ).toEqual({ page: true, menu: true });
   });
 
   it('gives equal plans for equal inputs and reads them without writing', () => {
@@ -66,29 +68,39 @@ describe('view plan', () => {
     forward.set('groups', new Set(['Code', 'Tests']));
     const backward = emptyFacetExclusions();
     backward.set('groups', new Set(['Tests', 'Code']));
-    expect(changedSurfaces(
-      planView(inputs({ files, filters: forward })),
-      planView(inputs({ files, filters: backward })),
-    )).toEqual({ page: false, menu: false });
+    expect(
+      changedSurfaces(
+        planView(inputs({ files, filters: forward })),
+        planView(inputs({ files, filters: backward })),
+      ),
+    ).toEqual({ page: false, menu: false });
   });
 
   it('changes the page when visibility or viewed controls change', () => {
     const excluded = emptyFacetExclusions();
     excluded.get('languages')?.add('TypeScript');
     expect(changes({ filters: excluded })).toEqual({ page: true, menu: true });
-    expect(changes({ files: [file({ viewed: true })] })).toEqual({ page: true, menu: true });
+    expect(changes({ files: [file({ viewed: true })] })).toEqual({
+      page: true,
+      menu: true,
+    });
   });
 
   it('changes only the menu when only menu content changes', () => {
     expect(changes({ countsSettling: true })).toEqual({ page: false, menu: true });
-    expect(changes({ files: [file({ labels: [] })] })).toEqual({ page: false, menu: true });
+    expect(changes({ files: [file({ labels: [] })] })).toEqual({
+      page: false,
+      menu: true,
+    });
   });
 
   it('compares what the surfaces show when file facts change', () => {
-    expect(changes({
-      generatedDefaultBusy: true,
-      files: [file({ anchor: 'diff-other', extension: null, owners: ['@team'] })],
-    })).toEqual({ page: false, menu: false });
+    expect(
+      changes({
+        generatedDefaultBusy: true,
+        files: [file({ anchor: 'diff-other', extension: null, owners: ['@team'] })],
+      }),
+    ).toEqual({ page: false, menu: false });
   });
 
   it('treats a first plan as a change to every surface', () => {

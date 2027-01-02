@@ -24,19 +24,17 @@ export function parseCodeowners(source: string): CodeownersRule[] {
     ) {
       continue;
     }
-    const comment = tokens.findIndex((token, index) => index > 0 && token.startsWith('#'));
-    const owners =
-      comment === -1 ? tokens.slice(1) : tokens.slice(1, comment);
+    const comment = tokens.findIndex(
+      (token, index) => index > 0 && token.startsWith('#'),
+    );
+    const owners = comment === -1 ? tokens.slice(1) : tokens.slice(1, comment);
     rules.push({ pattern, owners, matcher: compilePattern(pattern) });
   }
 
   return rules;
 }
 
-export function ownersForPath(
-  path: string,
-  rules: CodeownersRule[],
-): string[] {
+export function ownersForPath(path: string, rules: CodeownersRule[]): string[] {
   return ownersForPathOrNull(path, rules) ?? [];
 }
 
@@ -57,8 +55,7 @@ function compilePattern(source: string): RegExp {
   const pattern = source.replace(/^\//, '').replace(/\/$/, '');
   const containsSlash = pattern.includes('/');
   const finalSegment = pattern.split('/').at(-1) ?? '';
-  const matchesDescendants =
-    directory || (containsSlash && !/[*?]/.test(finalSegment));
+  const matchesDescendants = directory || (containsSlash && !/[*?]/.test(finalSegment));
   const prefix = rootOnly || containsSlash ? '^' : '(?:^|.*/)';
   const suffix = matchesDescendants ? '(?:/.*)?$' : '$';
 

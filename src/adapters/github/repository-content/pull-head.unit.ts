@@ -4,18 +4,16 @@ import { fetchPullHead, pullCommitsUrl } from './pull-head';
 
 describe('pull head', () => {
   it('resolves the final commit from GitHub commits-page data', async () => {
-    const request = vi.fn<typeof fetch>(async () =>
-      new Response(
-        [
-          `{"oid":"${'1'.repeat(40)}"}`,
-          `{"oid":"${'2'.repeat(40)}"}`,
-        ].join('\n'),
-      ),
+    const request = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          [`{"oid":"${'1'.repeat(40)}"}`, `{"oid":"${'2'.repeat(40)}"}`].join('\n'),
+        ),
     );
 
-    await expect(
-      fetchPullHead({ repo: 'owner/repo', pull: 42 }, request),
-    ).resolves.toBe('2'.repeat(40));
+    await expect(fetchPullHead({ repo: 'owner/repo', pull: 42 }, request)).resolves.toBe(
+      '2'.repeat(40),
+    );
     expect(request).toHaveBeenCalledWith(
       'https://github.com/owner/repo/pull/42/commits',
       expect.objectContaining({

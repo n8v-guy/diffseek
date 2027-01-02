@@ -32,10 +32,7 @@ type QuietRevalidate = {
  * One reread after the page has been quiet. It does not poll while the page
  * stays still, including after a failed reread.
  */
-export function quietRevalidate(
-  clock: QuietClock,
-  onQuiet: () => void,
-): QuietRevalidate {
+export function quietRevalidate(clock: QuietClock, onQuiet: () => void): QuietRevalidate {
   let due = false;
   return {
     activity() {

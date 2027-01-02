@@ -27,7 +27,11 @@ export function diffRegionElements(root: ParentNode): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(loadedDiffRegionSelector)];
 }
 
-type WatchPanels = (selector: string, panels: HTMLElement[], row: HTMLElement | null) => void;
+type WatchPanels = (
+  selector: string,
+  panels: HTMLElement[],
+  row: HTMLElement | null,
+) => void;
 
 type SupportedSnapshot = {
   supported: true;
@@ -45,26 +49,36 @@ type SupportedSnapshot = {
 
 export type PageSnapshot = SupportedSnapshot | { supported: false; reason: string };
 
-export function pageNodesChanged(previous: SupportedSnapshot | null, next: SupportedSnapshot): boolean {
-  return previous?.tree !== next.tree ||
+export function pageNodesChanged(
+  previous: SupportedSnapshot | null,
+  next: SupportedSnapshot,
+): boolean {
+  return (
+    previous?.tree !== next.tree ||
     previous.rows.length !== next.rows.length ||
     previous.rows.some((row, index) => row !== next.rows[index]) ||
     previous.regions.length !== next.regions.length ||
     previous.regions.some((region, index) => region !== next.regions[index]) ||
-    previous.diffWrappers.some((wrapper, index) => wrapper !== next.diffWrappers[index]) ||
+    previous.diffWrappers.some(
+      (wrapper, index) => wrapper !== next.diffWrappers[index],
+    ) ||
     previous.panels.size !== next.panels.size ||
-    [...next.panels].some(([path, panel]) => previous.panels.get(path) !== panel);
+    [...next.panels].some(([path, panel]) => previous.panels.get(path) !== panel)
+  );
 }
 
-export function scanPage(root: Document, known: readonly FileRecord[] = []): PageSnapshot {
+export function scanPage(
+  root: Document,
+  known: readonly FileRecord[] = [],
+): PageSnapshot {
   const tree = fileTreeElement(root);
   if (!tree) return { supported: false, reason: 'No file tree on this page' };
 
   const rows = [...tree.querySelectorAll<HTMLElement>(treeRowSelector)];
   const regions = diffRegionElements(root);
-  const diffWrappers = regions.map((region) => region.closest<HTMLElement>(
-    `${progressiveDiffsListSelector} > *`,
-  ));
+  const diffWrappers = regions.map((region) =>
+    region.closest<HTMLElement>(`${progressiveDiffsListSelector} > *`),
+  );
   const byId = new Map<string, HTMLElement | null>();
   for (const region of regions) {
     byId.set(region.id, byId.has(region.id) ? null : region);
@@ -76,7 +90,9 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
     if (row && !links.has(row)) links.set(row, link);
   }
   // GitHub can unmount file rows when a folder closes while their panels stay.
-  const entries = new Map(known.map(({ path, anchor, status }) => [path, { anchor, status }]));
+  const entries = new Map(
+    known.map(({ path, anchor, status }) => [path, { anchor, status }]),
+  );
   const unavailable = new Map<string, string>();
   for (const row of rows) {
     const path = row.id;
@@ -123,16 +139,23 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
     const entry = entries.get(path);
     if (!entry) return null;
     const item = root.getElementById(path);
-    const row = item?.matches(treeRowSelector) && item.closest(fileTreeSelector) ? item : null;
+    const row =
+      item?.matches(treeRowSelector) && item.closest(fileTreeSelector) ? item : null;
     const anchor = row
-      ? changeStatusOf(row) && anchorOf([...row.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)]
-        .find((link) => link.closest(fileTreeItemSelector) === row)?.getAttribute('href'))
+      ? changeStatusOf(row) &&
+        anchorOf(
+          [...row.querySelectorAll<HTMLAnchorElement>(fileLinkSelector)]
+            .find((link) => link.closest(fileTreeItemSelector) === row)
+            ?.getAttribute('href'),
+        )
       : entry.anchor;
     const selector = `${diffRegionSelector}[id="${CSS.escape(anchor ?? '')}"]`;
     const candidates = anchor ? [...root.querySelectorAll<HTMLElement>(selector)] : [];
     watch?.(selector, candidates, row);
-    const [region, duplicate] = candidates.filter((panel) => !panel.matches(loadingLabelSelector));
-    return region && !duplicate ? viewedButtonOf(region)?.button ?? null : null;
+    const [region, duplicate] = candidates.filter(
+      (panel) => !panel.matches(loadingLabelSelector),
+    );
+    return region && !duplicate ? (viewedButtonOf(region)?.button ?? null) : null;
   }
 
   return {
@@ -157,7 +180,8 @@ export function scanPage(root: Document, known: readonly FileRecord[] = []): Pag
 }
 
 function anchorOf(href: string | null | undefined): FileRecord['anchor'] | undefined {
-  if (href?.startsWith('#diff-') && href.length > '#diff-'.length) return href.slice(1) as FileRecord['anchor'];
+  if (href?.startsWith('#diff-') && href.length > '#diff-'.length)
+    return href.slice(1) as FileRecord['anchor'];
   return undefined;
 }
 
@@ -189,7 +213,9 @@ function hasGeneratedNotice(region: HTMLElement): boolean {
   return (
     notice.textContent.trim().startsWith(generatedNotice) &&
     [...(notice.parentElement?.children ?? [])].some(
-      (sibling) => sibling instanceof HTMLButtonElement && sibling.textContent.trim() === 'Load Diff',
+      (sibling) =>
+        sibling instanceof HTMLButtonElement &&
+        sibling.textContent.trim() === 'Load Diff',
     )
   );
 }
@@ -212,9 +238,12 @@ function ownersOf(region: HTMLElement): string[] {
 }
 
 export function viewedControlState(button: HTMLButtonElement): boolean | null {
-  const name = button.getAttribute('aria-label') || controlLabelIds(button)
-    .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
-    .join(' ').trim();
+  const name =
+    button.getAttribute('aria-label') ||
+    controlLabelIds(button)
+      .map((id) => button.ownerDocument.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim();
   const pressed = button.getAttribute('aria-pressed');
   if (name === 'Viewed' && pressed === 'true') return true;
   if (name === 'Not Viewed' && pressed === 'false') return false;
@@ -228,7 +257,8 @@ export function controlLabelIds(button: HTMLButtonElement): string[] {
 export function changedElementsMatch(record: MutationRecord, selector: string): boolean {
   if (record.type !== 'childList') return false;
   return [...record.addedNodes, ...record.removedNodes].some(
-    (node) => node instanceof Element &&
+    (node) =>
+      node instanceof Element &&
       (node.matches(selector) || node.querySelector(selector) != null),
   );
 }

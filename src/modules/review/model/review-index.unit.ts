@@ -15,9 +15,7 @@ describe('ReviewIndex', () => {
     ];
     const index = new ReviewIndex(files);
 
-    expect(
-      index.visibleItems(['src/components/button.ts', 'missing/file.bin']),
-    ).toEqual(
+    expect(index.visibleItems(['src/components/button.ts', 'missing/file.bin'])).toEqual(
       new Set([
         'src',
         'src/components',
@@ -43,12 +41,8 @@ describe('ReviewIndex', () => {
       labeled('web/full/h.ts', true),
       labeled('web/full/i.ts', true),
       labeled('web/empty/only.ts', false),
-      labeled('web/src/hidden-viewed.ts', true, [
-        { facet: 'viewed', value: 'true' },
-      ]),
-      labeled('web/src/generated.ts', false, [
-        { facet: 'generated', value: 'true' },
-      ]),
+      labeled('web/src/hidden-viewed.ts', true, [{ facet: 'viewed', value: 'true' }]),
+      labeled('web/src/generated.ts', false, [{ facet: 'generated', value: 'true' }]),
       labeled('services/payments/db/schema.sql', false),
     ];
     let visits = 0;
@@ -112,7 +106,10 @@ function labeled(
     viewed,
     capabilities: { viewed: true },
     labels: viewed
-      ? [{ facet: 'viewed', value: 'true' }, ...labels.filter((label) => label.facet !== 'viewed')]
+      ? [
+          { facet: 'viewed', value: 'true' },
+          ...labels.filter((label) => label.facet !== 'viewed'),
+        ]
       : labels.filter((label) => label.facet !== 'viewed'),
   };
 }

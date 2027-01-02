@@ -7,9 +7,7 @@ export type PullHeadRequest = {
 
 export function isPullHeadRequest(value: unknown): value is PullHeadRequest {
   return (
-    isRecord(value) &&
-    typeof value.repo === 'string' &&
-    typeof value.pull === 'number'
+    isRecord(value) && typeof value.repo === 'string' && typeof value.pull === 'number'
   );
 }
 
@@ -19,10 +17,7 @@ export function pullCommitsUrl(request: PullHeadRequest): string {
     repository.length !== 2 ||
     repository.some(
       (segment) =>
-        !segment ||
-        segment === '.' ||
-        segment === '..' ||
-        segment.includes('\\'),
+        !segment || segment === '.' || segment === '..' || segment.includes('\\'),
     ) ||
     !Number.isSafeInteger(request.pull) ||
     request.pull < 1
@@ -49,9 +44,7 @@ export async function fetchPullHead(
   if (!response.ok) {
     throw new Error(`Pull head request failed with ${response.status}`);
   }
-  const commits = [
-    ...(await response.text()).matchAll(/"oid":"([0-9a-f]{40})"/g),
-  ];
+  const commits = [...(await response.text()).matchAll(/"oid":"([0-9a-f]{40})"/g)];
   const oid = commits.at(-1)?.[1];
   if (!oid) throw new Error('Pull head commit is unavailable');
   return oid;

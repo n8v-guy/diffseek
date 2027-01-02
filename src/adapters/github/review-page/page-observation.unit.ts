@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  classifyPageMutations,
-  watchObservationRoots,
-} from './page-observation';
+import { classifyPageMutations, watchObservationRoots } from './page-observation';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -60,7 +57,8 @@ describe('GitHub page mutations', () => {
   });
 
   it("flushes GitHub's swap to the anchored filter button and a streamed generated placeholder", () => {
-    document.body.innerHTML = '<span id="label">Filter options</span><div id="bar"><button aria-haspopup="true" aria-labelledby="label"></button></div>';
+    document.body.innerHTML =
+      '<span id="label">Filter options</span><div id="bar"><button aria-haspopup="true" aria-labelledby="label"></button></div>';
     const swapped = captureMutations(() => {
       const hydrated = document.createElement('button');
       hydrated.setAttribute('aria-haspopup', 'true');

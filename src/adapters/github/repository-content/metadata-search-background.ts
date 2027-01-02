@@ -15,8 +15,7 @@ export type MetadataSearchMessage = {
 };
 
 export type MetadataSearchMessageResult =
-  | { status: 'found'; files: MetadataSearchResult }
-  | { status: 'error'; message: string };
+  { status: 'found'; files: MetadataSearchResult } | { status: 'error'; message: string };
 
 export async function handleMetadataSearchMessage(
   message: unknown,
@@ -31,8 +30,7 @@ export async function handleMetadataSearchMessage(
   } catch (error) {
     return {
       status: 'error',
-      message:
-        error instanceof Error ? error.message : 'Metadata search failed',
+      message: error instanceof Error ? error.message : 'Metadata search failed',
     };
   }
 }

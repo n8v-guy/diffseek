@@ -1,4 +1,3 @@
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { markViewed, scanPage } from '@diffseek/github';
@@ -167,10 +166,17 @@ describe('ViewedActionExecutor', () => {
       current: () => ({ reviewKey, generation: 0, snapshot }),
     });
 
-    await expect(executor.enqueue({
-      reviewKey, generation: 0, viewed: true, paths: ['src/app.ts', 'src/new.ts'],
-    })).resolves.toEqual({
-      requested: 2, completed: ['src/new.ts'], failed: ['src/app.ts'],
+    await expect(
+      executor.enqueue({
+        reviewKey,
+        generation: 0,
+        viewed: true,
+        paths: ['src/app.ts', 'src/new.ts'],
+      }),
+    ).resolves.toEqual({
+      requested: 2,
+      completed: ['src/new.ts'],
+      failed: ['src/app.ts'],
     });
     expect(next?.getAttribute('aria-label')).toBe('Viewed');
   });
@@ -186,7 +192,9 @@ describe('ViewedActionExecutor', () => {
       }),
       markFile: async (_snapshot, _path, _viewed, options) =>
         new Promise((resolve) => {
-          options?.signal?.addEventListener('abort', () => resolve(false), { once: true });
+          options?.signal?.addEventListener('abort', () => resolve(false), {
+            once: true,
+          });
         }),
     });
     const active = executor.enqueue({

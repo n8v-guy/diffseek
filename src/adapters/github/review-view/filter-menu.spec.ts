@@ -1,4 +1,3 @@
-
 import { describe, expect, it, vi } from 'vitest';
 
 import { emptyFacetExclusions, planView } from '@diffseek/review';
@@ -14,7 +13,10 @@ function mountFilterMenu(
     generatedDefaultBusy?: boolean;
   },
 ): void {
-  const plan = planView({ ...options, filterablePaths: new Set(options.files.map(({ path }) => path)) });
+  const plan = planView({
+    ...options,
+    filterablePaths: new Set(options.files.map(({ path }) => path)),
+  });
   mount(element, plan.menu, options);
 }
 
@@ -128,15 +130,13 @@ describe('mountFilterMenu', () => {
       onChange: vi.fn(),
     });
 
-    expect(
-      element.querySelector('[aria-label=".ts"]')?.hasAttribute('hidden'),
-    ).toBe(true);
-    expect(
-      element.querySelector('[role="separator"]')?.hasAttribute('hidden'),
-    ).toBe(true);
-    expect(
-      element.querySelectorAll('[data-diffseek-native-hidden]'),
-    ).toHaveLength(2);
+    expect(element.querySelector('[aria-label=".ts"]')?.hasAttribute('hidden')).toBe(
+      true,
+    );
+    expect(element.querySelector('[role="separator"]')?.hasAttribute('hidden')).toBe(
+      true,
+    );
+    expect(element.querySelectorAll('[data-diffseek-native-hidden]')).toHaveLength(2);
     expect(element.querySelectorAll('[data-diffseek="filters"]')).toHaveLength(1);
     expect(element.textContent).toContain('Groups');
     expect(element.textContent).toContain('Owners');
@@ -150,9 +150,9 @@ describe('mountFilterMenu', () => {
       ),
     ).toEqual(['Owners', 'Groups', 'Formats', 'Change status']);
     expect(
-      element.querySelector(
-        '[data-filter-kind="generated"][data-filter-value="true"]',
-      )?.closest('.diffseek-menu-section'),
+      element
+        .querySelector('[data-filter-kind="generated"][data-filter-value="true"]')
+        ?.closest('.diffseek-menu-section'),
     ).toBeNull();
     expect(element.querySelectorAll('[data-diffseek-separator]')).toHaveLength(4);
     expect(
@@ -163,11 +163,9 @@ describe('mountFilterMenu', () => {
       ].map(({ dataset }) => dataset.filterKind),
     ).toEqual(['viewed', 'generated']);
     expect(
-      [
-        ...element.querySelectorAll(
-          '[data-filter-kind="owners"]',
-        ),
-      ].map((item) => item.getAttribute('data-filter-value')),
+      [...element.querySelectorAll('[data-filter-kind="owners"]')].map((item) =>
+        item.getAttribute('data-filter-value'),
+      ),
     ).toEqual(['@docs', '@owner', 'Unmapped']);
     expect(element.textContent).toContain('No owner');
     expect(element.textContent).not.toContain('Unmapped');
@@ -203,17 +201,14 @@ describe('mountFilterMenu', () => {
         ...file,
         generated: false,
         labels: file.labels.filter(
-          (label) =>
-            label.facet !== 'generated' || label.value === 'false',
+          (label) => label.facet !== 'generated' || label.value === 'false',
         ),
       })),
       filters: filters(),
       onChange: vi.fn(),
     });
 
-    expect(
-      element.querySelector('[data-filter-kind="generated"]'),
-    ).toBeNull();
+    expect(element.querySelector('[data-filter-kind="generated"]')).toBeNull();
     expect(element.textContent).not.toContain('Generated files');
   });
 
@@ -316,23 +311,17 @@ describe('mountFilterMenu', () => {
       onFilterDefaultChange,
     });
 
-    const reset = element.querySelector<HTMLButtonElement>(
-      '[data-reset-filters]',
-    );
+    const reset = element.querySelector<HTMLButtonElement>('[data-reset-filters]');
     expect(reset?.textContent).toBe('Reset filters');
     expect(reset?.getAttribute('aria-label')).toBe('Reset filters');
     expect(reset?.hasAttribute('title')).toBe(false);
     expect(reset?.disabled).toBe(false);
+    expect(reset?.querySelector('svg[data-diffseek-reset-icon]')).not.toBeNull();
+    expect(reset?.querySelector('svg[data-diffseek-reset-icon] path')).not.toBeNull();
     expect(
-      reset?.querySelector('svg[data-diffseek-reset-icon]'),
-    ).not.toBeNull();
-    expect(
-      reset?.querySelector('svg[data-diffseek-reset-icon] path'),
-    ).not.toBeNull();
-    expect(
-      reset?.closest('[data-diffseek="filters"]')?.querySelectorAll(
-        '[data-diffseek-separator]',
-      ),
+      reset
+        ?.closest('[data-diffseek="filters"]')
+        ?.querySelectorAll('[data-diffseek-separator]'),
     ).toHaveLength(4);
     reset?.click();
     expect(state.get('groups')).toEqual(new Set());
@@ -421,9 +410,7 @@ describe('mountFilterMenu', () => {
       expect.stringContaining('platform'),
       expect.stringContaining('No owner'),
     ]);
-    expect(owners.map((owner) => owner.textContent).join(' ')).not.toContain(
-      '@team/',
-    );
+    expect(owners.map((owner) => owner.textContent).join(' ')).not.toContain('@team/');
   });
 
   it('keeps owner prefixes when fewer than two owners share one', () => {
@@ -471,30 +458,18 @@ describe('mountFilterMenu', () => {
     const counter = element.querySelector<HTMLButtonElement>(
       '[data-diffseek-menu-count-action][data-viewed-facet="statuses"][data-viewed-value="modified"]',
     );
-    expect(action?.title).toBe(
-      'Mark all viewed',
-    );
-    expect(counter?.title).toBe(
-      'Mark all viewed',
-    );
+    expect(action?.title).toBe('Mark all viewed');
+    expect(counter?.title).toBe('Mark all viewed');
     expect(action?.getAttribute('aria-pressed')).toBe('false');
     const tests = element.querySelector<HTMLButtonElement>(
       '[data-diffseek-menu-viewed-action][data-viewed-facet="groups"][data-viewed-value="Tests"]',
     );
-    expect(tests?.title).toBe(
-      'Mark all viewed',
-    );
+    expect(tests?.title).toBe('Mark all viewed');
     counter?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      true,
-      ['src/app.test.ts', 'unmapped.txt'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(true, ['src/app.test.ts', 'unmapped.txt']);
     onViewed.mockClear();
     action?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      true,
-      ['src/app.test.ts', 'unmapped.txt'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(true, ['src/app.test.ts', 'unmapped.txt']);
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -518,16 +493,10 @@ describe('mountFilterMenu', () => {
     expect(action?.title).toBe('Unmark all');
     expect(counter?.title).toBe('Unmark all');
     counter?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      false,
-      ['docs/guide.md'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(false, ['docs/guide.md']);
     onViewed.mockClear();
     action?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      false,
-      ['docs/guide.md'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(false, ['docs/guide.md']);
   });
 
   it('marks visible unread files when some counted files are hidden as viewed', () => {
@@ -539,9 +508,7 @@ describe('mountFilterMenu', () => {
         ? {
             ...file,
             labels: file.labels.map((label) =>
-              label.facet === 'owners'
-                ? { ...label, value: '@owner' }
-                : label,
+              label.facet === 'owners' ? { ...label, value: '@owner' } : label,
             ),
           }
         : file,
@@ -565,29 +532,18 @@ describe('mountFilterMenu', () => {
       '[data-diffseek-menu-count-action]',
     );
     expect(counter?.textContent).toBe('1/2');
-    expect(action?.title).toBe(
-      'Mark the rest viewed',
-    );
-    expect(counter?.title).toBe(
-      'Mark the rest viewed',
-    );
+    expect(action?.title).toBe('Mark the rest viewed');
+    expect(counter?.title).toBe('Mark the rest viewed');
     expect(action?.getAttribute('aria-pressed')).toBe('mixed');
     expect(action?.classList.contains('diffseek-viewed-partial')).toBe(true);
     expect(counter?.classList.contains('diffseek-viewed-partial')).toBe(false);
     expect(counter?.getAttribute('aria-pressed')).toBe('mixed');
     counter?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      true,
-      ['src/app.test.ts'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(true, ['src/app.test.ts']);
     onViewed.mockClear();
     action?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      true,
-      ['src/app.test.ts'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(true, ['src/app.test.ts']);
   });
-
 });
 
 describe('mountFilterMenu focus', () => {
@@ -623,9 +579,7 @@ describe('mountFilterMenu focus', () => {
       '[data-diffseek="filters"] button',
     );
     first?.focus();
-    first?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
-    );
+    first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     expect(document.activeElement).toBe(
       [...element.querySelectorAll('[data-diffseek="filters"] button')].at(-1),
     );
@@ -761,10 +715,7 @@ describe('filter menu in-place patch', () => {
     expect(pill).not.toBeNull();
     expect(action).not.toBe(pill);
     action?.click();
-    expect(onViewed).toHaveBeenCalledWith(
-      false,
-      ['docs/guide.md'],
-    );
+    expect(onViewed).toHaveBeenCalledWith(false, ['docs/guide.md']);
   });
 
   it('rebuilds when section all shortcuts appear or disappear', () => {
@@ -977,14 +928,12 @@ describe('filter menu fallback sections', () => {
     });
 
     expect(
-      element.querySelector(
-        '[data-filter-kind="groups"][data-filter-value="No group"]',
-      ),
+      element.querySelector('[data-filter-kind="groups"][data-filter-value="No group"]'),
     ).not.toBeNull();
     expect(
-      [
-        ...element.querySelectorAll('[data-filter-kind="groups"]'),
-      ].map((item) => item.getAttribute('data-filter-value')),
+      [...element.querySelectorAll('[data-filter-kind="groups"]')].map((item) =>
+        item.getAttribute('data-filter-value'),
+      ),
     ).toEqual(['Tests', 'No group']);
   });
 });

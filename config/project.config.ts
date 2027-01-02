@@ -5,11 +5,7 @@ export const TYPESCRIPT_SOURCE_ROOTS = [
   'src',
 ] as const;
 
-const UNIT_TEST_SUFFIXES = [
-  '.unit.ts',
-  '.spec.ts',
-  '.test.ts',
-] as const;
+const UNIT_TEST_SUFFIXES = ['.unit.ts', '.spec.ts', '.test.ts'] as const;
 
 export const E2E_TEST_SUFFIX = '.e2e.playwright.ts';
 export const TEST_SUFFIXES = [...UNIT_TEST_SUFFIXES, E2E_TEST_SUFFIX];

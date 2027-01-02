@@ -49,10 +49,7 @@ export default defineConfig(
       },
     },
     rules: {
-      '@typescript-eslint/ban-ts-comment': [
-        'error',
-        { 'ts-expect-error': true },
-      ],
+      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': true }],
       '@typescript-eslint/consistent-type-exports': 'error',
       '@typescript-eslint/consistent-type-imports': [
         'error',
@@ -93,8 +90,7 @@ export default defineConfig(
         'error',
         {
           selector: 'ExportAllDeclaration[exported=null]',
-          message:
-            'Name the re-exports. A star hides the package public surface.',
+          message: 'Name the re-exports. A star hides the package public surface.',
         },
       ],
       'import-x/first': 'error',
@@ -103,14 +99,7 @@ export default defineConfig(
         'error',
         {
           alphabetize: { caseInsensitive: true, order: 'asc' },
-          groups: [
-            'builtin',
-            'external',
-            'internal',
-            'parent',
-            'sibling',
-            'index',
-          ],
+          groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
           'newlines-between': 'always',
         },
       ],
@@ -125,10 +114,7 @@ export default defineConfig(
     files: productFiles,
     ignores: testFiles,
     rules: {
-      'max-lines': [
-        'error',
-        { max: 500, skipBlankLines: true, skipComments: true },
-      ],
+      'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
       'max-lines-per-function': [
         'error',
         { max: 120, skipBlankLines: true, skipComments: true },

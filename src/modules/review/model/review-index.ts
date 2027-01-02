@@ -10,7 +10,9 @@ export class ReviewIndex {
   private readonly entries: Map<string, { file: FileRecord; items: string[] }>;
 
   constructor(files: readonly FileRecord[]) {
-    this.entries = new Map(files.map((file) => [file.path, { file, items: ancestors(file.path) }]));
+    this.entries = new Map(
+      files.map((file) => [file.path, { file, items: ancestors(file.path) }]),
+    );
   }
 
   /**
@@ -36,7 +38,8 @@ export class ReviewIndex {
   visibleItems(paths: Iterable<string>): Set<string> {
     const visible = new Set<string>();
     for (const path of paths) {
-      for (const item of this.entries.get(path)?.items ?? ancestors(path)) visible.add(item);
+      for (const item of this.entries.get(path)?.items ?? ancestors(path))
+        visible.add(item);
     }
     return visible;
   }

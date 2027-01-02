@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  browserQuiet,
-  metadataQuietMs,
-  quietRevalidate,
-} from './quiet-revalidate';
+import { browserQuiet, metadataQuietMs, quietRevalidate } from './quiet-revalidate';
 import { manualClock } from './test-support/quiet-clock.support';
 
 describe('quiet metadata reread', () => {

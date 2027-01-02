@@ -61,11 +61,15 @@ describe('review trace', () => {
     panel.id = 'diff-loading';
     panel.setAttribute('role', 'region');
     panel.setAttribute('aria-label', 'Loading src/app.ts');
-    tree.innerHTML = Array.from({ length: 8 }, (_, index) =>
-      `<li id="src/file-${index}.ts" role="treeitem"></li>`,
+    tree.innerHTML = Array.from(
+      { length: 8 },
+      (_, index) => `<li id="src/file-${index}.ts" role="treeitem"></li>`,
     ).join('');
     await afterDomChange(() => document.body.append(tree, panel));
-    await afterDomChange(() => { tree.remove(); panel.remove(); });
+    await afterDomChange(() => {
+      tree.remove();
+      panel.remove();
+    });
     const returned = trace.untilRowsReturn();
     vi.setSystemTime(Date.now() + 50);
     await afterDomChange(() => document.body.append(tree, panel));
@@ -86,7 +90,10 @@ describe('review trace', () => {
       panelsReadded: 1,
     });
     trace.reset();
-    await afterDomChange(() => { tree.remove(); panel.remove(); });
+    await afterDomChange(() => {
+      tree.remove();
+      panel.remove();
+    });
     vi.setSystemTime(Date.now() + 501);
     trace.settleRows();
     expect(trace.read()).toMatchObject({

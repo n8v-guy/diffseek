@@ -159,7 +159,10 @@ export async function markViewed(
   snapshot: SupportedSnapshot,
   path: string,
   viewed: boolean,
-  { signal, timeoutMs = ignoredClickGuardMs }: { timeoutMs?: number; signal?: AbortSignal } = {},
+  {
+    signal,
+    timeoutMs = ignoredClickGuardMs,
+  }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<boolean> {
   return new Promise((resolve) => {
     const root = snapshot.tree.ownerDocument;
@@ -174,36 +177,61 @@ export async function markViewed(
     let replacements: string;
     let watchedContent: string;
     const observer = new MutationObserver((records) => {
-      if (!records.some((record) =>
-        record.type !== 'childList' || changedElementsMatch(record, replacements) ||
-        (record.target instanceof Element && (
-          record.target.closest(watchedContent) != null ||
-          (record.target.closest(panel) != null && changedElementsMatch(record, diffHeaderSelector))
-        )),
-      )) return;
+      if (
+        !records.some(
+          (record) =>
+            record.type !== 'childList' ||
+            changedElementsMatch(record, replacements) ||
+            (record.target instanceof Element &&
+              (record.target.closest(watchedContent) != null ||
+                (record.target.closest(panel) != null &&
+                  changedElementsMatch(record, diffHeaderSelector)))),
+        )
+      )
+        return;
       const current = snapshot.viewedControl(path, watch);
       if (current && viewedControlState(current) === viewed) finish(true);
     });
 
-    function watch(selector: string, panels: HTMLElement[], item: HTMLElement | null): void {
+    function watch(
+      selector: string,
+      panels: HTMLElement[],
+      item: HTMLElement | null,
+    ): void {
       panel = selector;
       observer.disconnect();
       observer.observe(root, { subtree: true, childList: true });
       if (item) observer.observe(item, { subtree: true, attributeFilter: ['href'] });
-      const ids = new Set(panels.flatMap((region) =>
-        [...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector)].flatMap(controlLabelIds),
-      ));
+      const ids = new Set(
+        panels.flatMap((region) =>
+          [...region.querySelectorAll<HTMLButtonElement>(headerButtonSelector)].flatMap(
+            controlLabelIds,
+          ),
+        ),
+      );
       const labels = [...ids].map((id) => `#${CSS.escape(id)}`);
       replacements = [panel, row, ...labels].join(',');
       watchedContent = [row, `${panel} ${diffHeaderSelector}`, ...labels].join(',');
-      panels.forEach((region) => observer.observe(region, {
-        subtree: true,
-        attributeFilter: [ariaLabelAttribute, ariaPressedAttribute, labelledByAttribute, 'id'],
-      }));
+      panels.forEach((region) =>
+        observer.observe(region, {
+          subtree: true,
+          attributeFilter: [
+            ariaLabelAttribute,
+            ariaPressedAttribute,
+            labelledByAttribute,
+            'id',
+          ],
+        }),
+      );
       // The new control's pressed state and name may settle in separate mutations.
       for (const id of ids) {
         const label = root.getElementById(id);
-        if (label) observer.observe(label, { subtree: true, characterData: true, attributeFilter: ['id'] });
+        if (label)
+          observer.observe(label, {
+            subtree: true,
+            characterData: true,
+            attributeFilter: ['id'],
+          });
       }
     }
     const timeout = setTimeout(() => finish(false), timeoutMs);

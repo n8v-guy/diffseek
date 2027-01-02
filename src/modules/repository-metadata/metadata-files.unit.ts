@@ -14,8 +14,9 @@ const known = (...paths: string[]): MetadataFiles =>
 
 describe('metadata files', () => {
   it('chooses one CODEOWNERS by GitHub precedence', () => {
-    expect(chooseCodeowners(['docs/CODEOWNERS', 'CODEOWNERS', '.github/CODEOWNERS']))
-      .toBe('.github/CODEOWNERS');
+    expect(
+      chooseCodeowners(['docs/CODEOWNERS', 'CODEOWNERS', '.github/CODEOWNERS']),
+    ).toBe('.github/CODEOWNERS');
     expect(chooseCodeowners(['docs/CODEOWNERS', 'CODEOWNERS'])).toBe('CODEOWNERS');
     expect(chooseCodeowners(['docs/CODEOWNERS'])).toBe('docs/CODEOWNERS');
     expect(chooseCodeowners(['src/CODEOWNERS', '.gitattributes'])).toBeUndefined();
@@ -33,7 +34,9 @@ describe('metadata files', () => {
       'tools/.gitattributes',
     );
 
-    expect(unloadedMetadataPaths(files, ['apps/web/main.ts', 'apps/web/ui/a/b.ts'])).toEqual([
+    expect(
+      unloadedMetadataPaths(files, ['apps/web/main.ts', 'apps/web/ui/a/b.ts']),
+    ).toEqual([
       '.github/CODEOWNERS',
       '.gitattributes',
       'apps/.gitattributes',

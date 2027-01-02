@@ -33,9 +33,13 @@ function workflow() {
   const controller = new AbortController();
   const commit = vi.fn(async (_cache: RepositoryCache) => true);
   const refreshDefault = vi.fn<MetadataReads['refreshDefault']>().mockResolvedValue(base);
-  const readPull = vi.fn<MetadataReads['readPull']>().mockImplementation(
-    async (_review, result) => ({ ...result, changed: false, due: false }),
-  );
+  const readPull = vi
+    .fn<MetadataReads['readPull']>()
+    .mockImplementation(async (_review, result) => ({
+      ...result,
+      changed: false,
+      due: false,
+    }));
   let completion = Promise.withResolvers<undefined>();
   const finished = vi.fn(() => completion.resolve(undefined));
   const changed = vi.fn();
@@ -56,7 +60,17 @@ function workflow() {
     run();
     await completion.promise;
   }
-  return { refresh, clock, controller, commit, refreshDefault, readPull, changed, finished, finish };
+  return {
+    refresh,
+    clock,
+    controller,
+    commit,
+    refreshDefault,
+    readPull,
+    changed,
+    finished,
+    finish,
+  };
 }
 
 afterEach(() => {
@@ -79,11 +93,18 @@ describe('metadata refresh', () => {
     refresh.observe([attributes]);
     refresh.activity();
     clock.fire();
-    expect(refreshDefault.mock.calls.map(([, options]) => options?.revalidate)).toEqual([false, false]);
+    expect(refreshDefault.mock.calls.map(([, options]) => options?.revalidate)).toEqual([
+      false,
+      false,
+    ]);
     expect(refresh.settled).toBe(false);
 
     await finish(() => streamed.resolve(due));
-    expect(refreshDefault.mock.calls.map(([, options]) => options?.revalidate)).toEqual([false, false, true]);
+    expect(refreshDefault.mock.calls.map(([, options]) => options?.revalidate)).toEqual([
+      false,
+      false,
+      true,
+    ]);
     expect(refreshDefault.mock.lastCall?.[0].paths).toEqual([attributes]);
     expect(refresh.settled).toBe(false);
     await finish(() => reread.resolve(base));
@@ -116,7 +137,10 @@ describe('metadata refresh', () => {
       .mockResolvedValueOnce({ ...base, cache: { ...base.cache, files: known } })
       .mockResolvedValueOnce({
         ...base,
-        cache: { ...base.cache, files: { 'web/.gitattributes': { ...known['web/.gitattributes'], text: '' } } },
+        cache: {
+          ...base.cache,
+          files: { 'web/.gitattributes': { ...known['web/.gitattributes'], text: '' } },
+        },
       });
 
     await finish(() => refresh.observe(src));
@@ -138,13 +162,15 @@ describe('metadata refresh', () => {
     const pull = Promise.withResolvers<DefaultMetadata>();
     const next = Promise.withResolvers<DefaultMetadata>();
     const readingNext = Promise.withResolvers<undefined>();
-    readPull.mockImplementationOnce(() => {
-      reading.resolve(undefined);
-      return pull.promise;
-    }).mockImplementationOnce(() => {
-      readingNext.resolve(undefined);
-      return next.promise;
-    });
+    readPull
+      .mockImplementationOnce(() => {
+        reading.resolve(undefined);
+        return pull.promise;
+      })
+      .mockImplementationOnce(() => {
+        readingNext.resolve(undefined);
+        return next.promise;
+      });
 
     refresh.observe(src);
     await reading.promise;
@@ -170,9 +196,13 @@ describe('metadata refresh', () => {
     const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { refresh, refreshDefault, readPull, changed, commit, finish } = workflow();
     refreshDefault.mockRejectedValue(failure);
-    readPull.mockImplementation(() => pull ? Promise.resolve(pull) : Promise.reject(failure));
+    readPull.mockImplementation(() =>
+      pull ? Promise.resolve(pull) : Promise.reject(failure),
+    );
     const shown = [refresh.current];
-    changed.mockImplementation(() => { shown.push(refresh.current); });
+    changed.mockImplementation(() => {
+      shown.push(refresh.current);
+    });
 
     await finish(() => refresh.observe([attributes]));
 
@@ -188,8 +218,13 @@ describe('metadata refresh', () => {
     const failure = new Error('head unavailable');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { refresh, clock, refreshDefault, readPull, commit, finish } = workflow();
-    const defaults = { ...base, metadata: { ...base.metadata, codeowners: '* @default' } };
-    refreshDefault.mockResolvedValue(defaults).mockResolvedValueOnce({ ...defaults, changed: true });
+    const defaults = {
+      ...base,
+      metadata: { ...base.metadata, codeowners: '* @default' },
+    };
+    refreshDefault
+      .mockResolvedValue(defaults)
+      .mockResolvedValueOnce({ ...defaults, changed: true });
     readPull.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
 
     await finish(() => refresh.observe([attributes]));
@@ -212,95 +247,121 @@ describe('metadata refresh', () => {
     expect(refresh.settled).toBe(true);
   });
 
-  it.each(['during', 'after'])('retries a failed quiet search with native activity %s the read', async (activity) => {
-    fakeBrowser.reset();
-    await writeCache(review, {
-      ...base.cache,
-      files: { [attributes]: { blob: 'g', text: base.metadata.attributes } },
-    });
-    const { refresh, clock, refreshDefault, commit, finish } = workflow();
-    const failure = new Error('Metadata search is unavailable');
-    const search = vi.fn().mockImplementationOnce(async () => {
-      if (activity === 'during') refresh.activity();
-      throw failure;
-    }).mockRejectedValue(failure);
-    refreshDefault.mockImplementation((input, read) =>
-      refreshDefaultMetadata(input, { ...read, search, now: () => defaultMetadataTtlMs }),
-    );
+  it.each(['during', 'after'])(
+    'retries a failed quiet search with native activity %s the read',
+    async (activity) => {
+      fakeBrowser.reset();
+      await writeCache(review, {
+        ...base.cache,
+        files: { [attributes]: { blob: 'g', text: base.metadata.attributes } },
+      });
+      const { refresh, clock, refreshDefault, commit, finish } = workflow();
+      const failure = new Error('Metadata search is unavailable');
+      const search = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          if (activity === 'during') refresh.activity();
+          throw failure;
+        })
+        .mockRejectedValue(failure);
+      refreshDefault.mockImplementation((input, read) =>
+        refreshDefaultMetadata(input, {
+          ...read,
+          search,
+          now: () => defaultMetadataTtlMs,
+        }),
+      );
 
-    await finish(() => refresh.observe(src));
-    expect(search).not.toHaveBeenCalled();
-    await finish(clock.fire);
-    expect(search).toHaveBeenCalledTimes(2);
-    expect(refresh.current.attributes).toBe(base.metadata.attributes);
-    expect(commit).not.toHaveBeenCalled();
-    expect(clock.armed()).toBe(activity === 'during');
+      await finish(() => refresh.observe(src));
+      expect(search).not.toHaveBeenCalled();
+      await finish(clock.fire);
+      expect(search).toHaveBeenCalledTimes(2);
+      expect(refresh.current.attributes).toBe(base.metadata.attributes);
+      expect(commit).not.toHaveBeenCalled();
+      expect(clock.armed()).toBe(activity === 'during');
 
-    if (activity === 'after') refresh.activity();
-    await finish(clock.fire);
-    expect(search).toHaveBeenCalledTimes(3);
-  });
+      if (activity === 'after') refresh.activity();
+      await finish(clock.fire);
+      expect(search).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it.each([
     { listing: 'fresh', age: pullMetadataTtlMs },
     { listing: 'due', age: defaultMetadataTtlMs },
-  ])('keeps the streamed pull overlay with a $listing listing after a rejected write', async ({ age }) => {
-    fakeBrowser.reset();
-    await writeCache(review, {
-      ...base.cache,
-      overlays: {
-        [review.pull]: { oid: 'old', refreshedAt: 0, files: { [attributes]: base.metadata.attributes } },
-      },
-    });
-    const { refresh, clock, refreshDefault, readPull, commit, changed, finish } = workflow();
-    const head = Promise.withResolvers<string>();
-    const listing = Promise.withResolvers<[]>();
-    const resolveHead = vi.fn(() => head.promise);
-    const search = vi.fn(() => listing.promise);
-    const request = vi.fn(async (_input: RawFileRequest): Promise<RawFileResult> => ({
-      status: 'found',
-      text: pulled.metadata.attributes,
-      contentType: 'text/plain',
-      url: '',
-    }));
-    const now = () => age;
-    refreshDefault.mockImplementation((input, read) =>
-      refreshDefaultMetadata(input, { ...read, now, resolveHead, search }),
-    );
-    readPull.mockImplementation((input, defaults, read) =>
-      readPullMetadata(input, defaults, { ...read, now, resolveHead, request }),
-    );
-    commit.mockRejectedValue(new Error('Storage unavailable'));
+  ])(
+    'keeps the streamed pull overlay with a $listing listing after a rejected write',
+    async ({ age }) => {
+      fakeBrowser.reset();
+      await writeCache(review, {
+        ...base.cache,
+        overlays: {
+          [review.pull]: {
+            oid: 'old',
+            refreshedAt: 0,
+            files: { [attributes]: base.metadata.attributes },
+          },
+        },
+      });
+      const { refresh, clock, refreshDefault, readPull, commit, changed, finish } =
+        workflow();
+      const head = Promise.withResolvers<string>();
+      const listing = Promise.withResolvers<[]>();
+      const resolveHead = vi.fn(() => head.promise);
+      const search = vi.fn(() => listing.promise);
+      const request = vi.fn(async (_input: RawFileRequest): Promise<RawFileResult> => ({
+        status: 'found',
+        text: pulled.metadata.attributes,
+        contentType: 'text/plain',
+        url: '',
+      }));
+      const now = () => age;
+      refreshDefault.mockImplementation((input, read) =>
+        refreshDefaultMetadata(input, { ...read, now, resolveHead, search }),
+      );
+      readPull.mockImplementation((input, defaults, read) =>
+        readPullMetadata(input, defaults, { ...read, now, resolveHead, request }),
+      );
+      commit.mockRejectedValue(new Error('Storage unavailable'));
 
-    await finish(() => refresh.observe([attributes]));
-    const shown: string[] = [];
-    changed.mockImplementation(() => { shown.push(refresh.current.attributes); });
-    const paths = [attributes, `web/${attributes}`];
-    refresh.observe(paths);
-    clock.fire();
-    await finish(() => head.resolve('new'));
+      await finish(() => refresh.observe([attributes]));
+      const shown: string[] = [];
+      changed.mockImplementation(() => {
+        shown.push(refresh.current.attributes);
+      });
+      const paths = [attributes, `web/${attributes}`];
+      refresh.observe(paths);
+      clock.fire();
+      await finish(() => head.resolve('new'));
 
-    const due = age === defaultMetadataTtlMs;
-    if (due) await finish(() => listing.resolve([]));
+      const due = age === defaultMetadataTtlMs;
+      if (due) await finish(() => listing.resolve([]));
 
-    expect(refreshDefault).toHaveBeenCalledTimes(due ? 3 : 2);
-    expect(search).toHaveBeenCalledTimes(Number(due));
-    expect(shown).toEqual([pulled.metadata.attributes]);
-    expect(resolveHead).toHaveBeenCalledOnce();
-    expect(request.mock.calls.map(([{ path }]) => path)).toEqual(paths);
-    expect(commit).toHaveBeenCalledTimes(due ? 2 : 1);
-    expect(refresh.settled).toBe(true);
-  });
+      expect(refreshDefault).toHaveBeenCalledTimes(due ? 3 : 2);
+      expect(search).toHaveBeenCalledTimes(Number(due));
+      expect(shown).toEqual([pulled.metadata.attributes]);
+      expect(resolveHead).toHaveBeenCalledOnce();
+      expect(request.mock.calls.map(([{ path }]) => path)).toEqual(paths);
+      expect(commit).toHaveBeenCalledTimes(due ? 2 : 1);
+      expect(refresh.settled).toBe(true);
+    },
+  );
 
   it('applies both levels even when a cache write is rejected', async () => {
     const { refresh, refreshDefault, readPull, commit, changed, finish } = workflow();
-    const defaults = { ...base, metadata: { ...base.metadata, codeowners: '* @default' }, changed: true };
+    const defaults = {
+      ...base,
+      metadata: { ...base.metadata, codeowners: '* @default' },
+      changed: true,
+    };
     const pull = { ...pulled, changed: true, cache: { ...base.cache, refreshedAt: 1 } };
     refreshDefault.mockResolvedValue(defaults);
     readPull.mockResolvedValue(pull);
     commit.mockRejectedValueOnce(new Error('storage unavailable'));
     const shown = [refresh.current];
-    changed.mockImplementation(() => { shown.push(refresh.current); });
+    changed.mockImplementation(() => {
+      shown.push(refresh.current);
+    });
 
     await finish(() => refresh.observe([attributes]));
     expect(shown).toEqual([base.metadata, defaults.metadata, pulled.metadata]);

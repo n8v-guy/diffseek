@@ -30,9 +30,7 @@ export const manifestIcons = Object.fromEntries(
 async function render(source: string, size: number, viewBox?: string) {
   let svg = await readFile(join('assets', source), 'utf8');
   if (viewBox) svg = svg.replace(/viewBox="[^"]*"/, `viewBox="${viewBox}"`);
-  return new Resvg(svg, { fitTo: { mode: 'width', value: size } })
-    .render()
-    .asPng();
+  return new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng();
 }
 
 async function write(file: string, png: Buffer) {

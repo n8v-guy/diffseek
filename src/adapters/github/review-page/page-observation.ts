@@ -31,12 +31,7 @@ const perRegionObserverLimit = 40;
 /** Diff panels are large. Only small overlays can be an unlabelled menu shell. */
 const overlayChildLimit = 8;
 
-const controlLabels = new Set([
-  'Viewed',
-  'Not Viewed',
-  'Collapse file',
-  'Expand file',
-]);
+const controlLabels = new Set(['Viewed', 'Not Viewed', 'Collapse file', 'Expand file']);
 
 const structuralSelector = [
   fileTreeSelector,
@@ -50,10 +45,7 @@ const structuralSelector = [
   generatedNoticeLinkSelector,
 ].join(',');
 
-export type PageMutation =
-  | { immediate: true }
-  | { coalesce: true }
-  | { quietOnly: true };
+export type PageMutation = { immediate: true } | { coalesce: true } | { quietOnly: true };
 
 /**
  * Ignore diff-body churn (line nodes, highlight classes). Coalesce tree and
@@ -67,7 +59,11 @@ export function classifyPageMutations(
     return { immediate: true };
   }
   // A cloned owned root carries DiffSeek's attributes, but loses its listeners.
-  if (records.some((record) => record.type === 'childList' && isFilterMenuElement(record.target))) {
+  if (
+    records.some(
+      (record) => record.type === 'childList' && isFilterMenuElement(record.target),
+    )
+  ) {
     return { immediate: true };
   }
   const native = records.filter(isNativeMutation);
@@ -116,12 +112,7 @@ export function watchObservationRoots(options: {
     options.observer.observe(candidate, {
       subtree: true,
       attributes: true,
-      attributeFilter: [
-        ariaLabelAttribute,
-        labelledByAttribute,
-        'aria-pressed',
-        'class',
-      ],
+      attributeFilter: [ariaLabelAttribute, labelledByAttribute, 'aria-pressed', 'class'],
     });
     options.observedRoots.add(candidate);
   }
@@ -150,7 +141,11 @@ export function watchObservationRoots(options: {
   for (const id of watched?.getAttribute(labelledByAttribute)?.split(/\s+/) ?? []) {
     const label = options.root.getElementById(id);
     if (!label || options.observedRoots.has(label)) continue;
-    options.observer.observe(label, { subtree: true, childList: true, characterData: true });
+    options.observer.observe(label, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
     options.observedRoots.add(label);
   }
 }
@@ -159,12 +154,16 @@ function isWatchedLabelRecord(record: MutationRecord): boolean {
   const root = record.target.ownerDocument;
   const watched = root ? watchedFilterTrigger(root) : null;
   const ids = new Set(
-    watched?.getAttribute(labelledByAttribute)?.split(/\s+/).filter((id) => id !== '') ?? [],
+    watched
+      ?.getAttribute(labelledByAttribute)
+      ?.split(/\s+/)
+      .filter((id) => id !== '') ?? [],
   );
   if (ids.size === 0) return false;
   const nodes = [...record.addedNodes, ...record.removedNodes];
   if (nodes.some((node) => node instanceof Element && ids.has(node.id))) return true;
-  let element = record.target instanceof Element ? record.target : record.target.parentElement;
+  let element =
+    record.target instanceof Element ? record.target : record.target.parentElement;
   while (element) {
     if (ids.has(element.id)) return true;
     element = element.parentElement;
@@ -172,10 +171,7 @@ function isWatchedLabelRecord(record: MutationRecord): boolean {
   return false;
 }
 
-function sharedRegionParent(
-  regions: Element[],
-  root: Document,
-): Element | null {
+function sharedRegionParent(regions: Element[], root: Document): Element | null {
   const first = regions[0];
   if (!first?.parentElement) return null;
   let parent: Element | null = first.parentElement;
@@ -187,11 +183,7 @@ function sharedRegionParent(
   ) {
     parent = parent.parentElement;
   }
-  if (
-    !parent ||
-    parent === root.body ||
-    parent === root.documentElement
-  ) {
+  if (!parent || parent === root.body || parent === root.documentElement) {
     return null;
   }
   return parent;
@@ -213,10 +205,7 @@ function isImmediateRecord(record: MutationRecord): boolean {
   const button = target.closest('button');
   if (!(button instanceof HTMLButtonElement)) return false;
   const label = button.getAttribute(ariaLabelAttribute) ?? '';
-  return (
-    controlLabels.has(label) ||
-    button.closest(diffHeaderSelector) != null
-  );
+  return controlLabels.has(label) || button.closest(diffHeaderSelector) != null;
 }
 
 function isCoalescedRecord(
@@ -229,8 +218,10 @@ function isCoalescedRecord(
   const target = record.target;
   if (record.type !== 'attributes' || !(target instanceof Element)) return false;
   if (record.attributeName === ariaLabelAttribute) {
-    return target.matches(loadedDiffRegionSelector) ||
-      (target.matches(loadingDiffRegionSelector) && loadedRegions.includes(target));
+    return (
+      target.matches(loadedDiffRegionSelector) ||
+      (target.matches(loadingDiffRegionSelector) && loadedRegions.includes(target))
+    );
   }
   if (record.attributeName !== 'class') return false;
   if (
@@ -239,10 +230,7 @@ function isCoalescedRecord(
   ) {
     return true;
   }
-  return (
-    target.closest('button')?.closest(diffHeaderSelector) !=
-    null
-  );
+  return target.closest('button')?.closest(diffHeaderSelector) != null;
 }
 
 function isFilterMenuRecord(record: MutationRecord): boolean {
@@ -260,8 +248,7 @@ function isFilterMenuRecord(record: MutationRecord): boolean {
 }
 
 function isFilterOptionsButton(target: Element): boolean {
-  const button =
-    target instanceof HTMLButtonElement ? target : target.closest('button');
+  const button = target instanceof HTMLButtonElement ? target : target.closest('button');
   return (
     button instanceof HTMLButtonElement &&
     (button.hasAttribute(filterTriggerMark) || isFilterOptionsTrigger(button))
@@ -277,18 +264,14 @@ function containsFilterMenu(node: Node): boolean {
   if (node.childElementCount > overlayChildLimit) return false;
   return (
     node.querySelector('[role="menu"]') != null ||
-    [...node.querySelectorAll(filterOptionsCandidateSelector)].some(
-      isFilterOptionsButton,
-    )
+    [...node.querySelectorAll(filterOptionsCandidateSelector)].some(isFilterOptionsButton)
   );
 }
 
 function isTreeContainerRecord(record: MutationRecord): boolean {
   if (record.type !== 'childList') return false;
   return [...record.addedNodes, ...record.removedNodes].some(
-    (node) =>
-      node instanceof Element &&
-      node.matches(fileTreeSelector),
+    (node) => node instanceof Element && node.matches(fileTreeSelector),
   );
 }
 

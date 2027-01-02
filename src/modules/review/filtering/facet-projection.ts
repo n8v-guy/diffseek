@@ -23,7 +23,12 @@ export function projectFacets(
       const rows = facets.get(facet) ?? new Map<string, FacetBucket>();
       facets.set(facet, rows);
       const order = facetSortGroup(facet, label);
-      const row = rows.get(value) ?? { total: 0, visible: 0, order, viewed: emptyCountBucket() };
+      const row = rows.get(value) ?? {
+        total: 0,
+        visible: 0,
+        order,
+        viewed: emptyCountBucket(),
+      };
       row.order = Math.min(row.order, order);
       rows.set(value, row);
       if (seen.has(row)) continue;

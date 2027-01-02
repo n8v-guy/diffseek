@@ -10,17 +10,20 @@ function projectFacet(
   files: FileRecord[],
   filters: Parameters<typeof planView>[0]['filters'],
 ) {
-  const { menu } = planView({ files, filters, filterablePaths: new Set(files.map(({ path }) => path)) });
-  return new Map(menu.sections.flatMap(({ rows }) => rows)
-    .filter((row) => row.facet === facet)
-    .map((row) => [row.value, row]));
+  const { menu } = planView({
+    files,
+    filters,
+    filterablePaths: new Set(files.map(({ path }) => path)),
+  });
+  return new Map(
+    menu.sections
+      .flatMap(({ rows }) => rows)
+      .filter((row) => row.facet === facet)
+      .map((row) => [row.value, row]),
+  );
 }
 
-function file(
-  path: string,
-  labels: FileRecord['labels'],
-  viewed = false,
-): FileRecord {
+function file(path: string, labels: FileRecord['labels'], viewed = false): FileRecord {
   return {
     path,
     anchor: `diff-${path}`,
@@ -91,9 +94,7 @@ describe('projectFacet', () => {
     const ready = file('src/ready.ts', [{ facet: 'generated', value: 'true' }]);
 
     expect(
-      projectFacet('generated', [stub, ready], emptyFacetExclusions()).get(
-        'true',
-      ),
+      projectFacet('generated', [stub, ready], emptyFacetExclusions()).get('true'),
     ).toMatchObject({
       counted: 1,
       paths: ['src/ready.ts'],

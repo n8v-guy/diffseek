@@ -31,7 +31,9 @@ describe('nonDefaultBase', () => {
     expect(page(link('release/v2'))).toBeUndefined();
     expect(page(link('release/v2') + data({ ...shop, name: 'other' }))).toBeUndefined();
     expect(
-      page(`${link('release/v2')}<script type="application/json" data-target="react-app.embeddedData">{</script>`),
+      page(
+        `${link('release/v2')}<script type="application/json" data-target="react-app.embeddedData">{</script>`,
+      ),
     ).toBeUndefined();
   });
 });

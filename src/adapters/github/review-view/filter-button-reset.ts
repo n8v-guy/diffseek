@@ -2,7 +2,11 @@ import type { FilterDefaults } from '@diffseek/browser';
 import { hasTransientExclusions, type FilterState } from '@diffseek/review';
 
 import { resetTransientExclusions } from './filter-reset';
-import { anchoredFilterTrigger, cssAnchorName, isFilterOptionsTrigger } from './review-ui';
+import {
+  anchoredFilterTrigger,
+  cssAnchorName,
+  isFilterOptionsTrigger,
+} from './review-ui';
 
 type ResetOptions = {
   filters: FilterState;
@@ -80,7 +84,11 @@ function readTrigger(root: Document): HTMLButtonElement | null {
   return anchoredFilterTrigger(root);
 }
 
-function remember(root: Document, trigger: HTMLButtonElement | null, verified: boolean): void {
+function remember(
+  root: Document,
+  trigger: HTMLButtonElement | null,
+  verified: boolean,
+): void {
   if (trigger) {
     retainedTrigger.set(root, trigger);
     if (verified) watchedTrigger.set(root, trigger);
@@ -155,7 +163,8 @@ function anchorTo(icon: HTMLButtonElement, trigger: HTMLButtonElement): boolean 
 }
 
 function place(icon: HTMLButtonElement, trigger: HTMLButtonElement): void {
-  if (!trigger.hasAttribute(filterTriggerMark)) trigger.setAttribute(filterTriggerMark, '');
+  if (!trigger.hasAttribute(filterTriggerMark))
+    trigger.setAttribute(filterTriggerMark, '');
   anchorTo(icon, trigger);
   trigger.after(icon);
 }

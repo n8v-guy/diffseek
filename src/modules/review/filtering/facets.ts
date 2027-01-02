@@ -28,10 +28,7 @@ export function emptyFacetExclusions(): FacetExclusions {
   return new Map(labelFacets.map((facet) => [facet, new Set<string>()]));
 }
 
-export function matchesFacets(
-  labels: FileLabel[],
-  excluded: FacetExclusions,
-): boolean {
+export function matchesFacets(labels: FileLabel[], excluded: FacetExclusions): boolean {
   for (const [facet, values] of excluded) {
     if (values.size === 0) continue;
     const matching = labels.filter((label) => label.facet === facet);
@@ -47,7 +44,9 @@ export function facetChoices(
   groups: ReadonlyMap<string, { order: number }> | undefined,
   excluded: ReadonlySet<string> | undefined,
 ): string[] {
-  const sortGroup = new Map([...groups ?? []].map(([value, row]) => [value, row.order]));
+  const sortGroup = new Map(
+    [...(groups ?? [])].map(([value, row]) => [value, row.order]),
+  );
   for (const value of excluded ?? []) {
     if (!sortGroup.has(value)) {
       sortGroup.set(value, isFallbackFacetValue(facet, value) ? 2 : 0);
@@ -76,20 +75,14 @@ export function facetSortGroup(facet: LabelFacet, label: FileLabel): number {
 }
 
 export function excludedFacetCount(excluded: FacetExclusions): number {
-  return [...excluded.values()].reduce(
-    (count, values) => count + values.size,
-    0,
-  );
+  return [...excluded.values()].reduce((count, values) => count + values.size, 0);
 }
 
 function identity(value: string): string {
   return value;
 }
 
-export function isFallbackFacetValue(
-  facet: LabelFacet,
-  value: string,
-): boolean {
+export function isFallbackFacetValue(facet: LabelFacet, value: string): boolean {
   return (
     (facet === 'owners' && value === 'Unmapped') ||
     (facet === 'languages' && value === 'No extension') ||

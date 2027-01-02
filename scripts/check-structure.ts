@@ -10,8 +10,7 @@ import {
   TYPESCRIPT_SOURCE_ROOTS,
 } from '../config/project.config.ts';
 
-const testLikePattern =
-  /\.(?:tests?|specs?|unit|e2e(?:\.playwright)?)\.tsx?$/;
+const testLikePattern = /\.(?:tests?|specs?|unit|e2e(?:\.playwright)?)\.tsx?$/;
 const sourceLayers = new Set(['adapters', 'app', 'modules']);
 
 export function findStructureViolations(paths: string[]): string[] {
@@ -20,28 +19,19 @@ export function findStructureViolations(paths: string[]): string[] {
 
   for (const filePath of paths) {
     if (filePath.startsWith('docs/superpowers/')) {
-      violations.push(
-        `${filePath}: generated planning artifact is tracked`,
-      );
+      violations.push(`${filePath}: generated planning artifact is tracked`);
       continue;
     }
     if (!filePath.endsWith('.ts') && !filePath.endsWith('.tsx')) continue;
 
-    if (
-      filePath.startsWith('src/') &&
-      !sourceLayers.has(filePath.split('/')[1] ?? '')
-    ) {
-      violations.push(
-        `${filePath}: source is outside an architectural layer`,
-      );
+    if (filePath.startsWith('src/') && !sourceLayers.has(filePath.split('/')[1] ?? '')) {
+      violations.push(`${filePath}: source is outside an architectural layer`);
       continue;
     }
 
     const [root] = filePath.split('/');
     if (
-      !TYPESCRIPT_SOURCE_ROOTS.includes(
-        root as (typeof TYPESCRIPT_SOURCE_ROOTS)[number],
-      )
+      !TYPESCRIPT_SOURCE_ROOTS.includes(root as (typeof TYPESCRIPT_SOURCE_ROOTS)[number])
     ) {
       violations.push(`${filePath}: TypeScript is outside configured roots`);
       continue;
@@ -61,25 +51,15 @@ export function findStructureViolations(paths: string[]): string[] {
   return violations.sort((left, right) => left.localeCompare(right));
 }
 
-function findNamesakeViolation(
-  filePath: string,
-  knownPaths: Set<string>,
-): string | null {
-  if (
-    !filePath.startsWith('src/') &&
-    !filePath.startsWith('scripts/')
-  ) {
+function findNamesakeViolation(filePath: string, knownPaths: Set<string>): string | null {
+  if (!filePath.startsWith('src/') && !filePath.startsWith('scripts/')) {
     return null;
   }
-  const suffix = TEST_SUFFIXES.find((candidate) =>
-    filePath.endsWith(candidate),
-  );
+  const suffix = TEST_SUFFIXES.find((candidate) => filePath.endsWith(candidate));
   // Playwright e2e may be orchestration-only without a product namesake.
   if (!suffix || suffix === E2E_TEST_SUFFIX) return null;
   const source = `${filePath.slice(0, -suffix.length)}.ts`;
-  return knownPaths.has(source)
-    ? null
-    : `${filePath}: missing namesake module ${source}`;
+  return knownPaths.has(source) ? null : `${filePath}: missing namesake module ${source}`;
 }
 
 function main(): void {

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  changesPathFromClassic,
-  isReviewFilesPath,
-  reviewFromPath,
-} from './page-route';
+import { changesPathFromClassic, isReviewFilesPath, reviewFromPath } from './page-route';
 
 describe('isReviewFilesPath', () => {
   it('accepts the current GitHub changes route', () => {
@@ -47,13 +43,10 @@ describe('changesPathFromClassic', () => {
 
   it('stops when GitHub already sent the visitor back from the changes route', () => {
     expect(
-      changesPathFromClassic(
-        '/owner/repo/pull/42/files',
-        '?new_files_changed=true',
-      ),
+      changesPathFromClassic('/owner/repo/pull/42/files', '?new_files_changed=true'),
     ).toBeNull();
-    expect(
-      changesPathFromClassic('/owner/repo/pull/42/files', '?w=1'),
-    ).toBe('/owner/repo/pull/42/changes?new_files_changed=true');
+    expect(changesPathFromClassic('/owner/repo/pull/42/files', '?w=1')).toBe(
+      '/owner/repo/pull/42/changes?new_files_changed=true',
+    );
   });
 });

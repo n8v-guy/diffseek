@@ -26,12 +26,17 @@ describe('metadata cache', () => {
   it('round-trips default-branch files with their refresh bookkeeping', async () => {
     await writeCache(repository, cache);
     await expect(readCache(repository)).resolves.toEqual(cache);
-    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({ version: 4, ...cache });
+    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({
+      version: 4,
+      ...cache,
+    });
   });
 
   it('reads a version 3 entry written before overlays existed', async () => {
     const { overlays, ...legacy } = cache;
-    await fakeBrowser.storage.local.set({ [key]: { version: 3, ...legacy, pulls: [4, 7] } });
+    await fakeBrowser.storage.local.set({
+      [key]: { version: 3, ...legacy, pulls: [4, 7] },
+    });
     await expect(readCache(repository)).resolves.toEqual({ ...legacy, overlays: {} });
     expect(overlays).not.toEqual({});
   });
@@ -52,7 +57,10 @@ describe('metadata cache', () => {
     await fakeBrowser.storage.local.set({ [key]: { version: 4, ...legacy } });
     await expect(readCache(repository)).resolves.toEqual(cache);
     await writeCache(repository, legacy);
-    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({ version: 4, ...cache });
+    expect((await fakeBrowser.storage.local.get(key))[key]).toEqual({
+      version: 4,
+      ...cache,
+    });
   });
 
   it('ignores entries from an older version until they are replaced', async () => {

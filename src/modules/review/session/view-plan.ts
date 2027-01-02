@@ -50,20 +50,28 @@ export function planView(inputs: ViewInputs): ViewPlan {
   const hidden = new Set<string>();
   const visible = [...unavailablePaths];
   for (const file of files) {
-    if (filterablePaths.has(file.path) && !matchesFacets(file.labels, filters)) hidden.add(file.path);
+    if (filterablePaths.has(file.path) && !matchesFacets(file.labels, filters))
+      hidden.add(file.path);
     else visible.push(file.path);
   }
   const index = new ReviewIndex(files);
   const counted = new Set(files.filter(includeCountedFiles(filters)));
   const actions: PagePlan['actions'] = [];
   for (const { path, viewed } of counted) {
-    actions.push([path, { counted: 1, viewedCount: Number(viewed), paths: [path], target: 'file' }]);
+    actions.push([
+      path,
+      { counted: 1, viewedCount: Number(viewed), paths: [path], target: 'file' },
+    ]);
   }
   for (const [path, bucket] of index.folderViewed((file) => counted.has(file))) {
     actions.push([path, { ...viewedScope(bucket), target: 'folder' }]);
   }
   return {
-    page: { hiddenPaths: [...hidden], visibleItems: [...index.visibleItems(visible)], actions },
+    page: {
+      hiddenPaths: [...hidden],
+      visibleItems: [...index.visibleItems(visible)],
+      actions,
+    },
     menu: planMenu(inputs, hidden),
   };
 }
@@ -84,7 +92,11 @@ export function hasTransientExclusions(
 ): boolean {
   for (const [facet, values] of filters) {
     for (const value of values) {
-      if (!(value === 'true' && (facet === 'viewed' || facet === 'generated') && defaults?.hidden.has(facet))) {
+      if (!(
+        value === 'true' &&
+        (facet === 'viewed' || facet === 'generated') &&
+        defaults?.hidden.has(facet)
+      )) {
         return true;
       }
     }
@@ -99,11 +111,14 @@ function planMenu(
   const facets = projectFacets(files, hidden);
   function row(facet: LabelFacet, value: string, label: string): MenuRow {
     const bucket = facets.get(facet)?.get(value);
-    const remembered = (facet === 'viewed' || facet === 'generated') && filterDefaults?.hidden.has(facet);
+    const remembered =
+      (facet === 'viewed' || facet === 'generated') && filterDefaults?.hidden.has(facet);
     const checked = filters.get(facet)?.has(value) ? 'false' : 'true';
     return {
       ...viewedScope(bucket?.viewed ?? emptyCountBucket()),
-      facet, value, label,
+      facet,
+      value,
+      label,
       count: countsSettling ? '…' : `${bucket?.visible ?? 0}/${bucket?.total ?? 0}`,
       checked: remembered ? 'mixed' : checked,
     };
@@ -111,25 +126,35 @@ function planMenu(
   const sections: MenuSection[] = [{ rows: [row('viewed', 'true', 'Viewed files')] }];
   if (facets.get('generated')?.has('true')) {
     sections.push({
-      rows: [{
-        ...row('generated', 'true', 'Generated files'),
-        ...(filterDefaults && { autoView: filterDefaults.viewed.has('generated') }),
-        ...(generatedDefaultBusy && { disabled: true }),
-      }],
+      rows: [
+        {
+          ...row('generated', 'true', 'Generated files'),
+          ...(filterDefaults && { autoView: filterDefaults.viewed.has('generated') }),
+          ...(generatedDefaultBusy && { disabled: true }),
+        },
+      ],
     });
   }
   for (const { facet, heading, label } of facetDefinitions) {
     const excluded = filters.get(facet);
     const values = facetChoices(facet, facets.get(facet), excluded);
     const [first, second] = values;
-    if (first === undefined || (second === undefined && isFallbackFacetValue(facet, first))) continue;
+    if (
+      first === undefined ||
+      (second === undefined && isFallbackFacetValue(facet, first))
+    )
+      continue;
     const prefix = facet === 'owners' ? sharedOwnerPrefix(values) : '';
     sections.push({
       heading,
       all: (excluded?.size ?? 0) > 0,
       rows: values.map((value) => {
         const name = label(value);
-        return row(facet, value, name.startsWith(prefix) ? name.slice(prefix.length) : name);
+        return row(
+          facet,
+          value,
+          name.startsWith(prefix) ? name.slice(prefix.length) : name,
+        );
       }),
     });
   }
@@ -139,7 +164,9 @@ function planMenu(
 function sharedOwnerPrefix(values: string[]): string {
   const owners = values.filter((value) => value !== 'Unmapped');
   const prefix = owners[0]?.match(/^(@[^/]+\/).+$/)?.[1];
-  return prefix && owners.length > 1 &&
+  return prefix &&
+    owners.length > 1 &&
     owners.every((owner) => owner.startsWith(prefix) && owner.length > prefix.length)
-    ? prefix : '';
+    ? prefix
+    : '';
 }

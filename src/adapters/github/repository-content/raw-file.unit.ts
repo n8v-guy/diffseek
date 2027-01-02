@@ -10,9 +10,7 @@ describe('raw repository files', () => {
         ref: 'feature/review',
         path: '.gitattributes',
       }),
-    ).toBe(
-      'https://github.com/owner/repo/raw/feature%2Freview/.gitattributes',
-    );
+    ).toBe('https://github.com/owner/repo/raw/feature%2Freview/.gitattributes');
   });
 
   it.each([
@@ -28,17 +26,15 @@ describe('raw repository files', () => {
   });
 
   it('returns text and response metadata', async () => {
-    const request = vi.fn<typeof fetch>(async () =>
-      new Response('*.ts group=code', {
-        headers: { 'content-type': 'text/plain' },
-      }),
+    const request = vi.fn<typeof fetch>(
+      async () =>
+        new Response('*.ts group=code', {
+          headers: { 'content-type': 'text/plain' },
+        }),
     );
 
     await expect(
-      fetchRawFile(
-        { repo: 'owner/repo', ref: 'HEAD', path: '.gitattributes' },
-        request,
-      ),
+      fetchRawFile({ repo: 'owner/repo', ref: 'HEAD', path: '.gitattributes' }, request),
     ).resolves.toEqual({
       status: 'found',
       text: '*.ts group=code',

@@ -1,8 +1,4 @@
-import {
-  markViewed,
-  type ActionResult,
-  type PageSnapshot,
-} from '@diffseek/github';
+import { markViewed, type ActionResult, type PageSnapshot } from '@diffseek/github';
 
 type SupportedSnapshot = Extract<PageSnapshot, { supported: true }>;
 
@@ -39,12 +35,8 @@ export class ViewedActionExecutor {
 
   enqueue(command: ViewedCommand): Promise<ActionResult | null> {
     const epoch = this.epoch;
-    const revisions = new Map(
-      command.paths.map((path) => [path, this.revision(path)]),
-    );
-    const result = this.tail.then(() =>
-      this.execute(command, epoch, revisions),
-    );
+    const revisions = new Map(command.paths.map((path) => [path, this.revision(path)]));
+    const result = this.tail.then(() => this.execute(command, epoch, revisions));
     this.tail = result.catch(() => undefined);
     return result;
   }
@@ -82,7 +74,10 @@ export class ViewedActionExecutor {
       if (!current) return null;
 
       const completed = await (this.options.markFile ?? markViewed)(
-        current, path, command.viewed, { signal: controller.signal },
+        current,
+        path,
+        command.viewed,
+        { signal: controller.signal },
       );
       if (epoch !== this.epoch || !this.snapshotFor(command)) return null;
       if (completed) this.options.onConfirmed?.(path, command.viewed);
@@ -93,7 +88,10 @@ export class ViewedActionExecutor {
     return result;
   }
 
-  private snapshotFor({ reviewKey, generation }: ViewedCommand): SupportedSnapshot | undefined {
+  private snapshotFor({
+    reviewKey,
+    generation,
+  }: ViewedCommand): SupportedSnapshot | undefined {
     const current = this.options.current();
     if (current?.reviewKey !== reviewKey || current.generation !== generation) return;
     return current.snapshot;

@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  restoreFilterSelection,
-  saveFilterSelection,
-} from './filter-selection';
+import { restoreFilterSelection, saveFilterSelection } from './filter-selection';
 
 const review = 'octo/repo#7';
 const key = `diffseek:filters:${review}`;

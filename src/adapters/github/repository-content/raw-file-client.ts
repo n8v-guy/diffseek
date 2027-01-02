@@ -6,9 +6,7 @@ import {
   type RawFileMessageResult,
 } from './raw-file-background';
 
-export async function readRawFile(
-  request: RawFileRequest,
-): Promise<RawFileResult> {
+export async function readRawFile(request: RawFileRequest): Promise<RawFileResult> {
   const message: RawFileMessage = { type: rawFileMessageType, request };
   const result = await sendExtensionMessage<RawFileMessageResult>(message);
   if (result.status === 'error') throw new Error(result.message);

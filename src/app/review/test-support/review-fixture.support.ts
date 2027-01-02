@@ -22,7 +22,14 @@ export function searchResponse(paths: string[]): { contentType: string; body: st
     contentType: 'application/json',
     body: JSON.stringify({
       payload: {
-        blackbirdSearchRoute: { results, result_count: results.length, page_count: 1, page: 1, errors: [], logged_in: true },
+        blackbirdSearchRoute: {
+          results,
+          result_count: results.length,
+          page_count: 1,
+          page: 1,
+          errors: [],
+          logged_in: true,
+        },
       },
     }),
   };
@@ -46,21 +53,15 @@ async function launchExtension() {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
-    args: [
-      `--disable-extensions-except=${extension}`,
-      `--load-extension=${extension}`,
-    ],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   await installLiveWaits(context);
-  await context.route(
-    'https://github.com/octo/repo/pull/*/commits',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'text/html',
-        body: `{"oid":"${'c'.repeat(40)}"}`,
-      });
-    },
-  );
+  await context.route('https://github.com/octo/repo/pull/*/commits', async (route) => {
+    await route.fulfill({
+      contentType: 'text/html',
+      body: `{"oid":"${'c'.repeat(40)}"}`,
+    });
+  });
   await context.route(searchRoute, async (route) => {
     await route.fulfill(searchResponse(['.gitattributes', 'CODEOWNERS']));
   });
@@ -78,7 +79,14 @@ async function launchExtension() {
     }
   });
 
-  return { context, source, openPull, clearExtensionStorage, writeFilterDefaults, readStoredFilterDefaults };
+  return {
+    context,
+    source,
+    openPull,
+    clearExtensionStorage,
+    writeFilterDefaults,
+    readStoredFilterDefaults,
+  };
 
   async function openPull(
     pull: number,
@@ -107,7 +115,8 @@ async function launchExtension() {
   }
 
   async function storageLocal() {
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const worker =
+      context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     return worker.evaluateHandle(
       () =>
         (
@@ -126,19 +135,15 @@ async function launchExtension() {
 
   async function removeExtensionStorage(): Promise<void> {
     const local = await storageLocal();
-    await local.evaluate(
-      (storage, key) => storage.remove(key),
-      filterDefaultsKey,
-    );
+    await local.evaluate((storage, key) => storage.remove(key), filterDefaultsKey);
     await local.dispose();
   }
 
   async function setExtensionStorage(value: StoredDefaults): Promise<void> {
     const local = await storageLocal();
-    await local.evaluate(
-      (storage, items) => storage.set(items),
-      { [filterDefaultsKey]: value },
-    );
+    await local.evaluate((storage, items) => storage.set(items), {
+      [filterDefaultsKey]: value,
+    });
     await local.dispose();
   }
 
@@ -152,9 +157,7 @@ async function launchExtension() {
     return stored;
   }
 
-  async function writeFilterDefaults(
-    defaults: StoredDefaults | null,
-  ): Promise<void> {
+  async function writeFilterDefaults(defaults: StoredDefaults | null): Promise<void> {
     if (defaults == null) await removeExtensionStorage();
     else await setExtensionStorage(defaults);
   }
@@ -163,14 +166,17 @@ async function launchExtension() {
 type Extension = Awaited<ReturnType<typeof launchExtension>>;
 
 export const test = base.extend<{ extension: Extension }, { fixtureBrowser: Extension }>({
-  fixtureBrowser: [async ({ browserName: _browserName }, use) => {
-    const extension = await launchExtension();
-    try {
-      await use(extension);
-    } finally {
-      await extension.context.close();
-    }
-  }, { scope: 'worker' }],
+  fixtureBrowser: [
+    async ({ browserName: _browserName }, use) => {
+      const extension = await launchExtension();
+      try {
+        await use(extension);
+      } finally {
+        await extension.context.close();
+      }
+    },
+    { scope: 'worker' },
+  ],
   extension: async ({ fixtureBrowser }, use) => {
     await fixtureBrowser.clearExtensionStorage();
     await fixtureBrowser.writeFilterDefaults({ hidden: [], viewed: [] });

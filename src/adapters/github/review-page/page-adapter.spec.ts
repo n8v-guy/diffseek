@@ -22,16 +22,14 @@ describe('scanPage', () => {
       viewed: false,
       capabilities: { viewed: true },
     });
-    expect(
-      snapshot.files.find((file) => file.path === 'src/generated.ts'),
-    ).toMatchObject({
-      generated: false,
-      owners: ['@owner', '@org/team'],
-      status: 'modified',
-    });
-    expect(
-      snapshot.files.find((file) => file.path === 'docs/readme.md'),
-    ).toMatchObject({
+    expect(snapshot.files.find((file) => file.path === 'src/generated.ts')).toMatchObject(
+      {
+        generated: false,
+        owners: ['@owner', '@org/team'],
+        status: 'modified',
+      },
+    );
+    expect(snapshot.files.find((file) => file.path === 'docs/readme.md')).toMatchObject({
       extension: '.md',
       viewed: true,
     });
@@ -178,8 +176,9 @@ describe('scanPage', () => {
 
     const pending = scanPage(document);
     if (!pending.supported) throw new Error(pending.reason);
-    expect(pending.files.find(({ path }) => path === 'src/app.ts')?.capabilities)
-      .toEqual({ viewed: false });
+    expect(pending.files.find(({ path }) => path === 'src/app.ts')?.capabilities).toEqual(
+      { viewed: false },
+    );
     expect(pending.panels.has('src/app.ts')).toBe(false);
 
     loading.after(panel);
@@ -208,20 +207,16 @@ describe('scanPage', () => {
     const snapshot = scanPage(document);
     expect(snapshot.supported).toBe(true);
     if (!snapshot.supported) return;
-    expect(snapshot.files.some((candidate) => candidate.path === 'src')).toBe(
-      false,
-    );
-    expect(snapshot.files.find((candidate) => candidate.path === 'src/app.ts')).toMatchObject(
-      {
-        capabilities: { viewed: false },
-      },
-    );
+    expect(snapshot.files.some((candidate) => candidate.path === 'src')).toBe(false);
+    expect(
+      snapshot.files.find((candidate) => candidate.path === 'src/app.ts'),
+    ).toMatchObject({
+      capabilities: { viewed: false },
+    });
   });
 
   it('keeps filtering available when only a viewed control is missing', () => {
-    document
-      .querySelector('#diff-app button[aria-label="Not Viewed"]')
-      ?.remove();
+    document.querySelector('#diff-app button[aria-label="Not Viewed"]')?.remove();
 
     const snapshot = scanPage(document);
     expect(snapshot.supported).toBe(true);
@@ -234,15 +229,14 @@ describe('scanPage', () => {
   });
 
   it('keeps a file observable when only its collapse control is missing', () => {
-    document
-      .querySelector('#diff-app button[aria-label="Collapse file"]')
-      ?.remove();
+    document.querySelector('#diff-app button[aria-label="Collapse file"]')?.remove();
 
     const snapshot = scanPage(document);
     expect(snapshot.supported).toBe(true);
     if (!snapshot.supported) return;
-    expect(snapshot.files.find((file) => file.path === 'src/app.ts')?.capabilities)
-      .toEqual({ viewed: true });
+    expect(
+      snapshot.files.find((file) => file.path === 'src/app.ts')?.capabilities,
+    ).toEqual({ viewed: true });
   });
 
   it('owns live control resolution behind the semantic page interface', () => {
@@ -293,7 +287,9 @@ describe('scanPage', () => {
     if (!snapshot.supported) throw new Error(snapshot.reason);
 
     expect(
-      snapshot.files.filter((file) => file.generatedOnPage === true).map((file) => file.path),
+      snapshot.files
+        .filter((file) => file.generatedOnPage === true)
+        .map((file) => file.path),
     ).toEqual(['api/types.pb.go']);
 
     // Quoted copy, a large-diff placeholder, and diff text are not the notice.
@@ -307,8 +303,12 @@ describe('scanPage', () => {
     );
     const loaded = scanPage(document);
     if (!loaded.supported) throw new Error(loaded.reason);
-    expect(loaded.files.find((file) => file.path === 'api/types.pb.go')?.generatedOnPage).toBe(true);
-    expect(loaded.files.find((file) => file.path === 'assets/logo.bin')?.generatedOnPage).toBeUndefined();
+    expect(
+      loaded.files.find((file) => file.path === 'api/types.pb.go')?.generatedOnPage,
+    ).toBe(true);
+    expect(
+      loaded.files.find((file) => file.path === 'assets/logo.bin')?.generatedOnPage,
+    ).toBeUndefined();
   });
 
   it('binds a renamed file to its diff by the tree anchor', () => {

@@ -11,7 +11,9 @@ import { installReviewTrace } from './test-support/redraw-trace.support';
 import { afterDomChange, nextReconcile } from './test-support/review-events.support';
 
 // Enable the browser test's write markers when the session module loads.
-vi.hoisted(() => { vi.stubEnv('MODE', 'e2e'); });
+vi.hoisted(() => {
+  vi.stubEnv('MODE', 'e2e');
+});
 vi.unstubAllEnvs();
 
 const emptyMetadata = { codeowners: '', attributes: '' };
@@ -26,7 +28,10 @@ function viewed(value: boolean): void {
 }
 
 function openMenu(): void {
-  document.body.insertAdjacentHTML('beforeend', '<ul role="menu" aria-label="Filter options"></ul>');
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<ul role="menu" aria-label="Filter options"></ul>',
+  );
 }
 
 beforeEach(() => {
@@ -41,17 +46,22 @@ afterEach(() => {
 });
 
 describe('review session stream batching', () => {
-  it('updates a viewed toggle immediately and coalesces panel bursts', async ({ onTestFinished }) => {
+  it('updates a viewed toggle immediately and coalesces panel bursts', async ({
+    onTestFinished,
+  }) => {
     const row = document.getElementById('src/app.ts');
     const panel = document.getElementById('diff-app');
     if (!row?.parentElement || !panel) throw new Error('Missing fixture file');
     const files = Array.from({ length: 80 }, (_, index) => `file-${index}`);
     const fixtureName = /\bapp\b/g;
     const rows = row.outerHTML;
-    const viewedPanel = panel.outerHTML.replace('Not Viewed', 'Viewed')
+    const viewedPanel = panel.outerHTML
+      .replace('Not Viewed', 'Viewed')
       .replace('aria-pressed="false"', 'aria-pressed="true"');
-    row.parentElement.insertAdjacentHTML('beforeend',
-      files.map((file) => rows.replaceAll(fixtureName, file)).join(''));
+    row.parentElement.insertAdjacentHTML(
+      'beforeend',
+      files.map((file) => rows.replaceAll(fixtureName, file)).join(''),
+    );
 
     const trace = installReviewTrace();
     onTestFinished(trace.stop);
@@ -59,7 +69,9 @@ describe('review session stream batching', () => {
     onTestFinished(app.stop);
 
     await nextReconcile(() => viewed(true));
-    const toggle = document.querySelector('#src\\/app\\.ts [data-diffseek-viewed-action]');
+    const toggle = document.querySelector(
+      '#src\\/app\\.ts [data-diffseek-viewed-action]',
+    );
     expect(toggle?.getAttribute('aria-label')).toBe('Unmark');
     await nextReconcile(openMenu);
     const loaded = trace.read();
@@ -69,12 +81,18 @@ describe('review session stream batching', () => {
     using frame = vi.spyOn(window, 'requestAnimationFrame');
     using cancel = vi.spyOn(window, 'cancelAnimationFrame');
     const midpoint = files.length / 2;
-    for (const [burst, batch] of [files.slice(0, midpoint), files.slice(midpoint)].entries()) {
+    for (const [burst, batch] of [
+      files.slice(0, midpoint),
+      files.slice(midpoint),
+    ].entries()) {
       await nextReconcile(async () => {
         for (const file of batch) {
-          await afterDomChange(() => document.body.insertAdjacentHTML(
-            'beforeend', viewedPanel.replaceAll(fixtureName, file),
-          ));
+          await afterDomChange(() =>
+            document.body.insertAdjacentHTML(
+              'beforeend',
+              viewedPanel.replaceAll(fixtureName, file),
+            ),
+          );
           await afterDomChange(() => {
             const line = document.createElement('span');
             line.className = 'blob-code';
@@ -89,13 +107,17 @@ describe('review session stream batching', () => {
       expect(cancel).not.toHaveBeenCalled();
       expect(trace.read().reconciles).toBe(loaded.reconciles + burst + 1);
     }
-    expect(document.querySelectorAll('[id^="diff-file-"][data-diffseek-filtered-out]'))
-      .toHaveLength(files.length);
+    expect(
+      document.querySelectorAll('[id^="diff-file-"][data-diffseek-filtered-out]'),
+    ).toHaveLength(files.length);
     const total = trace.read();
     expect(total.domMutations - loaded.domMutations).toBeLessThanOrEqual(500);
     expect(total.domMutations).toBeLessThanOrEqual(550);
     expect(total).toMatchObject({
-      treeRebuilds: 0, panelRebuilds: 0, treeRowsRemoved: 0, panelsRemoved: 0,
+      treeRebuilds: 0,
+      panelRebuilds: 0,
+      treeRowsRemoved: 0,
+      panelsRemoved: 0,
     });
   });
 
@@ -158,7 +180,9 @@ describe('review session stream batching', () => {
       label.textContent = 'Other options';
     });
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(false);
-    await nextReconcile(() => { label.textContent = 'Filter options'; });
+    await nextReconcile(() => {
+      label.textContent = 'Filter options';
+    });
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(true);
     expect(icon()?.getAttribute('style')).not.toContain('position-anchor');
 
@@ -174,7 +198,9 @@ describe('review session stream batching', () => {
     replaced.textContent = 'Other options';
     await nextReconcile(() => label.replaceWith(replaced));
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(false);
-    await nextReconcile(() => { replaced.textContent = 'Filter options'; });
+    await nextReconcile(() => {
+      replaced.textContent = 'Filter options';
+    });
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(true);
     app.stop();
   });
@@ -191,9 +217,12 @@ describe('review session stream batching', () => {
     expect(document.documentElement.getAttribute('data-diffseek-filtered')).toBe('true');
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(false);
 
-    await nextReconcile(() => document.body.insertAdjacentHTML(
-      'beforeend', '<ul role="tree" aria-label="File Tree"></ul>',
-    ));
+    await nextReconcile(() =>
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<ul role="tree" aria-label="File Tree"></ul>',
+      ),
+    );
     expect(icon()).toBe(mounted);
     expect(live.hasAttribute('data-diffseek-filter-trigger')).toBe(true);
     app.stop();
@@ -227,9 +256,13 @@ describe('reconcile strategy', () => {
     readPull?: (base: DefaultMetadata) => Promise<DefaultMetadata>;
   }) {
     const reconciles = { count: 0 };
-    document.addEventListener('diffseek-reconciled', () => {
-      reconciles.count += 1;
-    }, { signal: events.signal });
+    document.addEventListener(
+      'diffseek-reconciled',
+      () => {
+        reconciles.count += 1;
+      },
+      { signal: events.signal },
+    );
     const apply = vi.spyOn(ReviewPresenter.prototype, 'apply');
     openMenu();
     const app = await startReviewApp({
@@ -251,7 +284,9 @@ describe('reconcile strategy', () => {
     const passes = reconciles.count;
     const applies = apply.mock.calls.length;
 
-    await nextReconcile(() => pull.resolve(loaded(`${cachedText}\n# edited in this pull request`)));
+    await nextReconcile(() =>
+      pull.resolve(loaded(`${cachedText}\n# edited in this pull request`)),
+    );
 
     // One menu pass replaces the "…" counts; the page is not written again.
     expect(reconciles.count).toBe(passes + 1);
@@ -263,12 +298,15 @@ describe('reconcile strategy', () => {
     const pull = deferred<DefaultMetadata>();
     const { app } = await startWith({ readPull: () => pull.promise });
     const counts = () =>
-      [...document.querySelectorAll('.diffseek-menu-count')].map((count) => count.textContent);
+      [...document.querySelectorAll('.diffseek-menu-count')].map(
+        (count) => count.textContent,
+      );
     expect(counts().length).toBeGreaterThan(0);
     expect(new Set(counts())).toEqual(new Set(['…']));
     const added: Node[] = [];
     const watch = new MutationObserver((records) => {
-      for (const record of records) added.push(...record.addedNodes, ...record.removedNodes);
+      for (const record of records)
+        added.push(...record.addedNodes, ...record.removedNodes);
     });
     watch.observe(document.body, { childList: true, subtree: true });
 
@@ -281,11 +319,14 @@ describe('reconcile strategy', () => {
     app.stop();
   });
 
-  it('settles counts after the first read even while streamed metadata is pending', async ({ onTestFinished }) => {
+  it('settles counts after the first read even while streamed metadata is pending', async ({
+    onTestFinished,
+  }) => {
     const first = deferred<DefaultMetadata>();
     const streamed = deferred<DefaultMetadata>();
     const reading = Promise.withResolvers<undefined>();
-    const readPull = vi.fn()
+    const readPull = vi
+      .fn()
       .mockReturnValueOnce(first.promise)
       .mockImplementationOnce(() => {
         reading.resolve(undefined);
@@ -293,12 +334,16 @@ describe('reconcile strategy', () => {
       });
     const { app } = await startWith({ readPull });
     onTestFinished(app.stop);
-    await nextReconcile(() => document.querySelector('[role="tree"]')?.insertAdjacentHTML(
-      'beforeend',
-      '<li id=".gitattributes" role="treeitem" aria-label=".gitattributes">' +
-        '<div class="tree-item-visual"><svg class="octicon octicon-file-added"></svg></div>' +
-        '<a href="#diff-attrs">.gitattributes</a></li>',
-    ));
+    await nextReconcile(() =>
+      document
+        .querySelector('[role="tree"]')
+        ?.insertAdjacentHTML(
+          'beforeend',
+          '<li id=".gitattributes" role="treeitem" aria-label=".gitattributes">' +
+            '<div class="tree-item-visual"><svg class="octicon octicon-file-added"></svg></div>' +
+            '<a href="#diff-attrs">.gitattributes</a></li>',
+        ),
+    );
     const count = document.querySelector('.diffseek-menu-count');
     expect(count?.textContent).toBe('…');
 
@@ -313,10 +358,12 @@ describe('reconcile strategy', () => {
     const passes = reconciles.count;
     const applies = apply.mock.calls.length;
 
-    await nextReconcile(() => document.body.insertAdjacentHTML(
-      'beforeend',
-      '<ul role="menu" aria-label="Filter options"><li role="menuitem">Native</li></ul>',
-    ));
+    await nextReconcile(() =>
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<ul role="menu" aria-label="Filter options"><li role="menuitem">Native</li></ul>',
+      ),
+    );
 
     expect(reconciles.count).toBe(passes + 1);
     expect(apply).toHaveBeenCalledTimes(applies);
@@ -330,7 +377,9 @@ describe('reconcile strategy', () => {
 
     await nextReconcile(() => {
       for (const kind of ['groups', 'statuses']) {
-        document.querySelector<HTMLButtonElement>(`[data-filter-kind="${kind}"]`)?.click();
+        document
+          .querySelector<HTMLButtonElement>(`[data-filter-kind="${kind}"]`)
+          ?.click();
       }
     });
 
@@ -338,14 +387,18 @@ describe('reconcile strategy', () => {
     app.stop();
   });
 
-  it('restores this tab\'s filter selection when the same review returns', async () => {
+  it("restores this tab's filter selection when the same review returns", async () => {
     const codeFilter = '[data-filter-kind="groups"][data-filter-value="Code"]';
     const first = await startWith({});
-    await nextReconcile(() => document.querySelector<HTMLButtonElement>(codeFilter)?.click());
+    await nextReconcile(() =>
+      document.querySelector<HTMLButtonElement>(codeFilter)?.click(),
+    );
     first.app.stop();
 
     const again = await startWith({});
-    expect(document.querySelector(codeFilter)?.getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelector(codeFilter)?.getAttribute('aria-checked')).toBe(
+      'false',
+    );
     again.app.stop();
     sessionStorage.clear();
 
@@ -375,9 +428,9 @@ describe('reconcile strategy', () => {
 });
 
 async function openFilterPage(anchored = true) {
-  document.querySelector('button[aria-label="Filter options"]')?.replaceWith(
-    Object.assign(document.createElement('div'), { id: 'filter-wrap' }),
-  );
+  document
+    .querySelector('button[aria-label="Filter options"]')
+    ?.replaceWith(Object.assign(document.createElement('div'), { id: 'filter-wrap' }));
   document.getElementById('filter-wrap')?.insertAdjacentHTML(
     'beforeend',
     `<span id="static-label">Filter options</span>
@@ -386,9 +439,13 @@ async function openFilterPage(anchored = true) {
     <button id="live" style="${anchored ? filterAnchorStyle : ''}" aria-haspopup="true" aria-expanded="false" aria-labelledby="live-label"></button>`,
   );
   let writes = 0;
-  document.addEventListener('diffseek-reconciled', () => {
-    writes += 1;
-  }, { signal: events.signal });
+  document.addEventListener(
+    'diffseek-reconciled',
+    () => {
+      writes += 1;
+    },
+    { signal: events.signal },
+  );
   const app = await startFixtureReview();
   const started = writes;
   const live = document.getElementById('live');

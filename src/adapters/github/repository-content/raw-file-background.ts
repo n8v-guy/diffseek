@@ -14,9 +14,7 @@ export type RawFileMessage = {
   request: RawFileRequest;
 };
 
-export type RawFileMessageResult =
-  | RawFileResult
-  | { status: 'error'; message: string };
+export type RawFileMessageResult = RawFileResult | { status: 'error'; message: string };
 
 export async function handleRawFileMessage(
   message: unknown,
@@ -28,8 +26,7 @@ export async function handleRawFileMessage(
   } catch (error) {
     return {
       status: 'error',
-      message:
-        error instanceof Error ? error.message : 'Raw file request failed',
+      message: error instanceof Error ? error.message : 'Raw file request failed',
     };
   }
 }

@@ -1,9 +1,6 @@
 export { extensionOf } from './classification/groups';
 export { labelFiles, type LabelFacet } from './classification/labels';
-export {
-  emptyFacetExclusions,
-  excludedFacetCount,
-} from './filtering/facets';
+export { emptyFacetExclusions, excludedFacetCount } from './filtering/facets';
 export {
   fileViewedLabel,
   scopeAriaPressed,

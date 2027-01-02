@@ -20,26 +20,19 @@ describe('repository structure', () => {
 
   it('allows Playwright e2e without a product namesake module', () => {
     expect(
-      findStructureViolations([
-        'src/app/review/live-perf.e2e.playwright.ts',
-      ]),
+      findStructureViolations(['src/app/review/live-perf.e2e.playwright.ts']),
     ).toEqual([]);
   });
 
   it('rejects a colocated test without its namesake module', () => {
-    expect(
-      findStructureViolations(['src/app/orphan.spec.ts']),
-    ).toEqual([
+    expect(findStructureViolations(['src/app/orphan.spec.ts'])).toEqual([
       'src/app/orphan.spec.ts: missing namesake module src/app/orphan.ts',
     ]);
   });
 
   it('rejects tracked superpowers planning artifacts', () => {
     expect(
-      findStructureViolations([
-        'README.md',
-        'docs/superpowers/plans/generated-plan.md',
-      ]),
+      findStructureViolations(['README.md', 'docs/superpowers/plans/generated-plan.md']),
     ).toEqual([
       'docs/superpowers/plans/generated-plan.md: generated planning artifact is tracked',
     ]);
@@ -62,9 +55,7 @@ describe('repository structure', () => {
   });
 
   it('rejects a tooling test without its adjacent namesake module', () => {
-    expect(
-      findStructureViolations(['scripts/orphan.unit.ts']),
-    ).toEqual([
+    expect(findStructureViolations(['scripts/orphan.unit.ts'])).toEqual([
       'scripts/orphan.unit.ts: missing namesake module scripts/orphan.ts',
     ]);
   });

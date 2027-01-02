@@ -25,9 +25,7 @@ describe('review status UI', () => {
     const snackbar = document.querySelector('[data-diffseek="snackbar"]');
     expect(stack?.getAttribute('aria-live')).toBe('polite');
     expect(snackbar?.getAttribute('role')).toBe('status');
-    expect(snackbar?.textContent).toBe(
-      'Marking visible files in folder viewed…',
-    );
+    expect(snackbar?.textContent).toBe('Marking visible files in folder viewed…');
   });
 
   it('gives every batch distinct messages, with no progress for a single file', () => {
@@ -74,28 +72,24 @@ describe('review status UI', () => {
   });
 
   it('starts the unavailable status with a capital', () => {
-    document.body.innerHTML =
-      '<button aria-label="Filter options"></button>';
+    document.body.innerHTML = '<button aria-label="Filter options"></button>';
     showUnavailable(document, 'No file tree on this page');
-    expect(
-      document.querySelector('[data-diffseek="unavailable"]')?.textContent,
-    ).toBe('DiffSeek unavailable. No file tree on this page');
+    expect(document.querySelector('[data-diffseek="unavailable"]')?.textContent).toBe(
+      'DiffSeek unavailable. No file tree on this page',
+    );
   });
 
   const snackbars = () =>
-    [
-      ...document.querySelectorAll<HTMLElement>('[data-diffseek="snackbar"]'),
-    ].map((item) => item.textContent);
+    [...document.querySelectorAll<HTMLElement>('[data-diffseek="snackbar"]')].map(
+      (item) => item.textContent,
+    );
   const press = (target: Element | null | undefined) =>
     target?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 
   it('turns progress into its outcome in place, and a newer toast replaces it', () => {
     const progress = showBatchStarted(document, 'category', true);
     showHideNow(document);
-    expect(snackbars()).toEqual([
-      'Marking all files in category viewed…',
-      'Hidden',
-    ]);
+    expect(snackbars()).toEqual(['Marking all files in category viewed…', 'Hidden']);
 
     showBatchResult(
       document,
@@ -109,9 +103,9 @@ describe('review status UI', () => {
       progress,
     );
     expect(snackbars()).toEqual(["Couldn't mark files viewed. Try again."]);
-    expect(
-      document.querySelector<HTMLElement>('[data-diffseek="snackbar"]')?.title,
-    ).toBe('');
+    expect(document.querySelector<HTMLElement>('[data-diffseek="snackbar"]')?.title).toBe(
+      '',
+    );
     showAlwaysRead(document, false);
     expect(snackbars()).toEqual(['Auto-view off']);
   });
@@ -186,12 +180,8 @@ describe('review status UI', () => {
     expect(document.querySelector('[data-diffseek-viewed-action]')).toBeNull();
     expect(document.querySelector('svg.octicon')).not.toBeNull();
     expect(document.querySelector('span')?.attributes).toHaveLength(0);
-    expect(
-      document.querySelector('.diffseek-viewed-icon-anchor'),
-    ).toBeNull();
-    expect(
-      document.querySelector('[data-diffseek-native-hidden]'),
-    ).toBeNull();
+    expect(document.querySelector('.diffseek-viewed-icon-anchor')).toBeNull();
+    expect(document.querySelector('[data-diffseek-native-hidden]')).toBeNull();
     expect(document.querySelector('[role="menu"] li')?.hasAttribute('hidden')).toBe(
       false,
     );
@@ -206,11 +196,9 @@ describe('review status UI', () => {
 
     // Each newer toast replaces the one before it.
     expect(
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          '[data-diffseek="snackbar"]',
-        ),
-      ].map((item) => item.textContent),
+      [...document.querySelectorAll<HTMLElement>('[data-diffseek="snackbar"]')].map(
+        (item) => item.textContent,
+      ),
     ).toEqual(['Auto-view off']);
   });
 });
@@ -221,8 +209,9 @@ describe('auto-view notice', () => {
   const failedText = "Couldn't mark files viewed. Try again.";
   const ok = { requested: 2, completed: ['a.ts', 'b.ts'], failed: [] };
   const failed = { requested: 1, completed: [], failed: ['c.ts'] };
-  const toasts = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-diffseek="snackbar"]')];
+  const toasts = () => [
+    ...document.querySelectorAll<HTMLElement>('[data-diffseek="snackbar"]'),
+  ];
 
   /** Every toast mount and removal, and every text the reviewer sees change. */
   function watchToasts(): { changes: string[]; stop: () => void } {

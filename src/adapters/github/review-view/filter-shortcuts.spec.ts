@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  itemOnlyAction,
-  sectionAllAction,
-} from './filter-shortcuts';
+import { itemOnlyAction, sectionAllAction } from './filter-shortcuts';
 
 describe('filter shortcuts', () => {
   it('keeps only one value without changing another facet', () => {

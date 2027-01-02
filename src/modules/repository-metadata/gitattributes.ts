@@ -13,16 +13,9 @@ export type DiffSeekAttributes = {
   generated: boolean;
 };
 
-const supported = new Set([
-  'group',
-  'linguist-language',
-  'linguist-generated',
-]);
+const supported = new Set(['group', 'linguist-language', 'linguist-generated']);
 
-export function parseGitAttributes(
-  source: string,
-  directory = '',
-): GitAttributeRule[] {
+export function parseGitAttributes(source: string, directory = ''): GitAttributeRule[] {
   const rules: GitAttributeRule[] = [];
 
   for (const rawLine of source.split(/\r?\n/)) {
@@ -66,8 +59,7 @@ export function attributesForPath(
     language: typeof language === 'string' && language ? language : null,
     generated:
       generated === true ||
-      (typeof generated === 'string' &&
-        generated.toLowerCase() === 'true'),
+      (typeof generated === 'string' && generated.toLowerCase() === 'true'),
   };
 }
 
